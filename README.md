@@ -1,10 +1,12 @@
 # Moonlight Cunny
 
-A Linux/Wayland fork of [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) for streaming visual novels and illustrated games. The client runs [CuNNy](https://github.com/funnyplanter/CuNNy) through libplacebo and Vulkan. A 1920×1080 stream scales directly to 3840×2160 with a 2× model, so the host can keep rendering at 1080p.
+Play visual novels on a 4K display while your host renders and streams at 1080p. Moonlight Cunny is a [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) fork for Linux and Wayland. It runs [CuNNy](https://github.com/funnyplanter/CuNNy) on the client GPU to upscale each decoded frame before it reaches the display.
 
-## Build and run on Linux
+At 1920×1080, a single 2× pass fills a 3840×2160 screen. You can compare two models on the same scene, adjust how the client interprets color, and optionally use [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk) to smooth scrolling text and camera pans.
 
-Install the [upstream Linux build dependencies](https://github.com/moonlight-stream/moonlight-qt/wiki/Building-from-Source), including Qt 6 with Wayland support, SDL, FFmpeg, libplacebo and Vulkan development files. Use a Vulkan-capable GPU and driver on the client.
+## Build the client
+
+Use a Wayland session with a Vulkan-capable GPU. Follow the [Moonlight Qt Linux build guide](https://github.com/moonlight-stream/moonlight-qt/wiki/Building-from-Source) for dependencies. Include Qt 6 with Wayland support, FFmpeg, Vulkan and libplacebo development files. The shader path requires the Vulkan renderer.
 
 ~~~sh
 git clone --recurse-submodules https://github.com/carrotciallo/moonlight-cunny.git
@@ -14,9 +16,45 @@ mkdir -p build
 MOONLIGHT_LSFG=0 ./cunny/moonlight-cunny
 ~~~
 
-Pair with [Sunshine](https://github.com/LizardByte/Sunshine) and start a stream. The [Wayland launcher](cunny/moonlight-cunny) selects Vulkan and locates the bundled shaders relative to the checkout. Set `MOONLIGHT_BIN` to use an existing executable or `MOONLIGHT_CUNNY_DIR` to use another shader directory. Look for `CuNNy pipeline active` in the client log.
+The [launcher](cunny/moonlight-cunny) selects Wayland, requests Vulkan and locates the [bundled shaders](cunny/shaders). The first launch above disables frame generation so you can evaluate upscaling on its own. If you built elsewhere, set `MOONLIGHT_BIN` to the absolute path of your executable.
 
-For an optional desktop entry, keep the checkout in place and make sure the desktop session has `~/.local/bin` on its PATH:
+## Compare the models
+
+1. Pair with [Sunshine](https://github.com/LizardByte/Sunshine) and select **1080p, 60 FPS, SDR**. Start with automatic color range and forced PQ off.
+2. Open a scene with small dialogue text, fine outlines and a flat background. Try **CuNNy 4x32** first, then **8x32**. Check the same edges in both and watch for dropped frames during motion. The larger model requires more GPU time.
+3. Look for `CuNNy pipeline active` in the client log. To compare against the unfiltered stream, close the client and run:
+
+~~~sh
+MOONLIGHT_CUNNY=0 MOONLIGHT_LSFG=0 ./cunny/moonlight-cunny
+~~~
+
+## Add frame generation
+
+On a 120 Hz or faster display, a 60 FPS stream can target 120 FPS with a 2× lsfg-vk profile. Install lsfg-vk separately, follow its setup instructions and enable frame generation in the client. The default profile name is `moonlight-gal`. To use a different profile, pass its name at launch:
+
+~~~sh
+LSFGVK_PROFILE=my-profile ./cunny/moonlight-cunny
+~~~
+
+CuNNy scales the image; lsfg-vk generates intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
+
+## Check color and brightness
+
+For SDR, leave forced PQ off unless you specifically need the client to produce PQ output. When using explicit PQ on Hyprland, the launcher can read the focused display’s SDR white level through `hyprctl` and Python 3. Focus the target display before launching.
+
+If the picture looks washed out, dark or tinted, capture a frame before changing the range or saturation:
+
+~~~sh
+MOONLIGHT_COLOR_CAPTURE=120 ./cunny/moonlight-cunny
+~~~
+
+Open the latest `~/.cache/moonlight-cunny/capture-*` directory. Compare **decoded.ppm** with the host image first, then compare **processed.ppm** with **decoded.ppm**. A tint already present in the decoded image points to an earlier stage than the shader pass. The files contain screen contents; review them before sharing.
+
+4:4:4 requires support from both the host encoder and the client decoder. This fork does not independently negotiate 10-bit SDR. The desktop’s output bit depth alone cannot tell you the stream’s bit depth.
+
+## Desktop shortcut
+
+Run these commands from the repository root. Keep the checkout in place and make sure your desktop session includes `~/.local/bin` in `PATH`.
 
 ~~~sh
 mkdir -p ~/.local/bin ~/.local/share/applications
@@ -24,134 +62,6 @@ ln -s "$PWD/cunny/moonlight-cunny" ~/.local/bin/moonlight-cunny
 install -m644 cunny/moonlight-cunny.desktop ~/.local/share/applications/
 ~~~
 
-## Tune the picture
-
-- Start with 1080p60 SDR, automatic range and forced PQ off. Compare the lighter 4x32 and heavier 8x32 models in settings. Launch with `MOONLIGHT_CUNNY=0` for a baseline without the bundled shaders.
-- For optional frame generation, install [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk) separately and configure a 2× profile named `moonlight-gal` or select one with `LSFGVK_PROFILE`. Run the launcher without `MOONLIGHT_LSFG=0`. A 60 FPS stream can then target 120 FPS on a suitable display.
-- The launcher can read the focused Hyprland monitor’s SDR white level via hyprctl and Python 3. This is useful for explicit PQ output; it does not change the host signal.
-- 4:4:4 requires compatible host encoding and client decoding. Independent 10-bit SDR negotiation is not implemented. A 10-bit desktop does not establish stream bit depth.
-
-## Diagnose color differences
-
-Run `MOONLIGHT_COLOR_CAPTURE=120 ./cunny/moonlight-cunny` and start a stream. Compare `decoded.ppm` and `processed.ppm` under `~/.cache/moonlight-cunny/capture-*` with the host image. Captures include screen contents. Omit the variable for normal use.
-
 ## Credits and licensing
 
-Moonlight retains its upstream license. The bundled CuNNy models are by funnyplanter, licensed under [LGPL-3.0-or-later](cunny/shaders/LICENSE.CuNNy). Sunshine and lsfg-vk are separate projects. The downloads in the upstream documentation below are for the original client.
-
----
-
-## Moonlight PC (upstream)
-
-[Moonlight PC](https://moonlight-stream.org) is an open source PC client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
-
-Moonlight also has mobile versions for [Android](https://github.com/moonlight-stream/moonlight-android) and [iOS](https://github.com/moonlight-stream/moonlight-ios).
-
-You can follow development on our [Discord server](https://moonlight-stream.org/discord) and help translate Moonlight into your language on [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-qt/).
-
- [![Build](https://img.shields.io/github/actions/workflow/status/moonlight-stream/moonlight-qt/build.yml?branch=master)](https://github.com/moonlight-stream/moonlight-qt/actions/workflows/build.yml?query=branch%3Amaster)
- [![Downloads](https://img.shields.io/github/downloads/moonlight-stream/moonlight-qt/total)](https://github.com/moonlight-stream/moonlight-qt/releases)
- [![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-qt/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
-
-## Features
- - Hardware accelerated video decoding on Windows, Mac, and Linux
- - H.264, HEVC, and AV1 codec support (AV1 requires Sunshine and a supported host GPU)
- - YUV 4:4:4 support (Sunshine only)
- - HDR streaming support
- - 7.1 surround sound audio support
- - 10-point multitouch support (Sunshine only)
- - Gamepad support with force feedback and motion controls for up to 16 players
- - Support for both pointer capture (for games) and direct mouse control (for remote desktop)
- - Support for passing system-wide keyboard shortcuts like Alt+Tab to the host
- 
-## Downloads
-- [Windows, macOS, and Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Snap (for Ubuntu-based Linux distros)](https://snapcraft.io/moonlight)
-- [Flatpak (for other Linux distros)](https://flathub.org/apps/details/com.moonlight_stream.Moonlight)
-- [AppImage](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Raspberry Pi 4 and 5](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Raspberry-Pi-4)
-- [Generic ARM 32-bit and 64-bit Debian packages](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-ARM%E2%80%90based-Single-Board-Computers) (not for Raspberry Pi)
-- [Experimental RISC-V Debian packages](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-RISC%E2%80%90V-Single-Board-Computers)
-- [NVIDIA Jetson and Nintendo Switch (Ubuntu L4T)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Linux4Tegra-(L4T)-Ubuntu)
-
-### Nightly Builds
-- [Downloads](https://nightly.link/moonlight-stream/moonlight-qt/workflows/build/master)
-
-#### Special Thanks
-
-[![Hosted By: Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square)](https://cloudsmith.com)
-
-Hosting for Moonlight's Debian and L4T package repositories is graciously provided for free by [Cloudsmith](https://cloudsmith.com).
-
-## Building
-
-### Windows Build Requirements
-* Qt 6.11 SDK or later (earlier versions may work but are not officially supported)
-* [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) (Community edition is fine)
-* Select **MSVC** option during Qt installation. MinGW is not supported.
-* [7-Zip](https://www.7-zip.org/) (only if building installers for non-development PCs)
-* Graphics Tools (only if running debug builds)
-  * Install "Graphics Tools" in the Optional Features page of the Windows Settings app.
-  * Alternatively, run `dism /online /add-capability /capabilityname:Tools.Graphics.DirectX~~~~0.0.1.0` and reboot.
-
-### macOS Build Requirements
-* Qt 6.11 SDK or later (earlier versions may work but are not officially supported)
-* Xcode 15 or later (earlier versions may work but are not officially supported)
-* [create-dmg](https://github.com/sindresorhus/create-dmg) (only if building DMGs for use on non-development Macs)
-
-### Linux/Unix Build Requirements
-* Qt 6 is recommended, but Qt 5.12 or later is also supported (replace `qmake6` with `qmake` when using Qt 5).
-* GCC or Clang
-* FFmpeg 4.0 or later
-* Install the required packages:
-  * Debian/Ubuntu:
-    * Base Requirements: `libegl1-mesa-dev libgl1-mesa-dev libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev`
-    * Qt 6 (Recommended): `qt6-base-dev qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick`
-    * Qt 5: `qtbase5-dev qt5-qmake qtdeclarative5-dev qtquickcontrols2-5-dev qml-module-qtquick-controls2 qml-module-qtquick-layouts qml-module-qtquick-window2 qml-module-qtquick2 qtwayland5`
-  * RedHat/Fedora (RPM Fusion repo required):
-    * Base Requirements: `openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-devel libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel`
-    * Qt 6 (Recommended): `qt6-qtsvg-devel qt6-qtdeclarative-devel`
-    * Qt 5: `qt5-qtsvg-devel qt5-qtquickcontrols2-devel`
-* Building the Vulkan renderer requires a `libplacebo-dev`/`libplacebo-devel` version of at least v7.349.0 and FFmpeg 6.1 or later.
-
-### Steam Link Build Requirements
-* [Steam Link SDK](https://github.com/ValveSoftware/steamlink-sdk) cloned on your build system
-* STEAMLINK_SDK_PATH environment variable set to the Steam Link SDK path
-
-**Steam Link Hardware Limitations**  
-Moonlight builds for Steam Link are subject to hardware limitations of the Steam Link device:
-* Maximum resolution: **1080p (1920x1080)**
-* Maximum framerate: **60 FPS**
-* Maximum video bitrate: **40 Mbps**
-* **HDR streaming is not supported** on the original hardware
-
-### Docker containers
-If you want to use Docker for building, look at [this repo](https://github.com/cgutman/moonlight-packaging) containing canonical containers
-for different architectures, which handle building deps and extra linking for you.
-
-### Build Setup Steps
-1. Install the latest Qt SDK (and optionally, the Qt Creator IDE) from https://www.qt.io/download
-    * You can install Qt via Homebrew on macOS, but you will need to use `brew install qt --with-debug` to be able to create debug builds of Moonlight.
-    * You may also use your Linux distro's package manager for the Qt SDK as long as the packages are Qt 5.12 or later.
-    * This step is not required for building on Steam Link, because the Steam Link SDK includes Qt 5.14.
-2. Download submodules and dependencies
-    * Run `git submodule update --init --recursive` from within `moonlight-qt/`.
-    * On Windows and macOS, you must also run `setup-deps.ps1` (Windows) or `setup-deps.py` (macOS).
-    * Perform these steps each time you pull new changes from the Git repository.
-3. Open the project in Qt Creator or build from qmake on the command line.
-    * To build a binary for use on non-development machines, use the scripts in the `scripts` folder.
-        * For Windows builds, use `scripts\build-arch.bat` and `scripts\generate-bundle.bat`. Execute these scripts from the root of the repository within a Qt command prompt. Ensure  7-Zip binary directory is on your `%PATH%`.
-        * For macOS builds, use `scripts/generate-dmg.sh`. Execute this script from the root of the repository and ensure Qt's `bin` folder is in your `$PATH`.
-        * For Steam Link builds, run `scripts/build-steamlink-app.sh` from the root of the repository.
-    * To build from the command line for development use on macOS or Linux, run `qmake6 moonlight-qt.pro` then `make debug` or `make release`.
-        * The final binary will be placed in `app/moonlight`.
-    * To create an embedded build for a single-purpose device, use `qmake6 "CONFIG+=embedded" moonlight-qt.pro` and build normally.
-        * This build will lack windowed mode, Discord/Help links, and other features that don't make sense on an embedded device.
-        * For platforms with poor GPU performance, add `"CONFIG+=gpuslow"` to prefer direct KMSDRM rendering over GL/Vulkan renderers. Direct KMSDRM rendering can use dedicated YUV/RGB conversion and scaling hardware rather than slower GPU shaders for these operations.
-
-## Contribute
-1. Fork us
-2. Write code
-3. Send Pull Requests
-
-Check out our [website](https://moonlight-stream.org) for project links and information.
+Moonlight Cunny builds on [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) and retains its upstream license. The bundled CuNNy shaders are by [funnyplanter](https://github.com/funnyplanter/CuNNy) and licensed under [LGPL-3.0-or-later](cunny/shaders/LICENSE.CuNNy). Sunshine and lsfg-vk are separate projects.
