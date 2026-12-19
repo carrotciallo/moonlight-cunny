@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Moonlight Cunny
+Comment=Moonlight with configurable CuNNy upscaling and lsfg-vk
+Exec=moonlight-cunny
+Icon=moonlight
+Terminal=false
+Type=Application
+Categories=Qt;Game;
+Keywords=nvidia;gamestream;stream;sunshine;remote play;cunny;gal;
+StartupWMClass=moonlight

@@ -878,7 +878,13 @@ bool Session::initialize(QQuickWindow* qtWindow)
 
     // Mask off 10-bit codecs if HDR is not enabled
     if (!m_Preferences->enableHdr) {
-        m_SupportedVideoFormats.removeByMask(VIDEO_FORMAT_MASK_10BIT);
+        // moonlight-cunny local patch (2026-11-06): MOONLIGHT_FORCE_10BIT=1
+        // keeps 10-bit formats in the offer without HDR mode, for hosts that
+        // can encode 10-bit SDR (e.g. AV1 Main10 with Rec. 709 tagging).
+        static const bool force10Bit = qgetenv("MOONLIGHT_FORCE_10BIT") == "1";
+        if (!force10Bit) {
+            m_SupportedVideoFormats.removeByMask(VIDEO_FORMAT_MASK_10BIT);
+        }
     }
     else {
         // Deprioritize 8-bit codecs if HDR is enabled
@@ -1875,7 +1881,7 @@ void Session::exec()
 #ifdef Q_OS_DARWIN
     std::string windowName = QString(m_Computer->name).toStdString();
 #else
-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
+    std::string windowName = QString(m_Computer->name + " - Moonlight CuNNy").toStdString();
 #endif
 
     m_Window = SDL_CreateWindow(windowName.c_str(),

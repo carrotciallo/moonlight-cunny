@@ -5,6 +5,9 @@
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
 
+#include <atomic>
+#include <cstdint>
+
 class WaylandVsyncSource : public IVsyncSource
 {
 public:
@@ -16,6 +19,8 @@ public:
 
     virtual bool isAsync() override;
 
+    virtual bool waitForVsync() override;
+
 private:
     static void frameDone(void* data, struct wl_callback* oldCb, uint32_t time);
 
@@ -25,5 +30,12 @@ private:
     wl_display* m_Display;
     wl_surface* m_Surface;
     wl_callback* m_Callback;
+    int m_DisplayFps;
+
+    // Local CLOCK_MONOTONIC arrival time (us) of the most recent frame
+    // callback. Callbacks are armed without committing (see the .cpp file),
+    // so they only arrive when the renderer presents; waitForVsync() uses
+    // them as phase samples for a free-running vblank timer.
+    std::atomic<int64_t> m_LastCallbackUs;
 };
 

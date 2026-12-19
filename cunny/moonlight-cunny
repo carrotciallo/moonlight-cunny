@@ -1,0 +1,21 @@
+#!/bin/bash
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
+export SDL_VIDEODRIVER=wayland
+export PREFER_VULKAN="${PREFER_VULKAN:-1}"
+ROOT="$(dirname "$(dirname "$(readlink -f "$0")")")"
+export MOONLIGHT_CUNNY_DIR="${MOONLIGHT_CUNNY_DIR:-$ROOT/cunny/shaders}"
+# Read the focused output once, before the Vulkan layer is loaded.
+if [[ -z ${MOONLIGHT_SDR_REFERENCE_LUM:-} ]] && command -v hyprctl >/dev/null; then
+    system_white=$(hyprctl -j monitors 2>/dev/null | python3 -c '
+import json, sys
+monitors = json.load(sys.stdin)
+active = next((m for m in monitors if m.get("focused")), None)
+if active is None and len(monitors) == 1:
+    active = monitors[0]
+white = (active or {}).get("sdrMaxLuminance")
+if isinstance(white, (float, int)) and 80 <= white <= 1000:
+    print(round(white))
+' 2>/dev/null)
+    export MOONLIGHT_SYSTEM_WHITE="$system_white"
+fi
+exec "${MOONLIGHT_BIN:-$ROOT/build/app/moonlight}" "$@"

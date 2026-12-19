@@ -76,6 +76,7 @@ private:
     bool isPresentModeSupportedByPhysicalDevice(VkPhysicalDevice device, VkPresentModeKHR presentMode);
     bool isColorSpaceSupportedByPhysicalDevice(VkPhysicalDevice device, VkColorSpaceKHR colorSpace);
     bool isSurfacePresentationSupportedByPhysicalDevice(VkPhysicalDevice device);
+    void loadUserShaders();
 
     // The backend renderer if we're frontend-only
     IFFmpegRenderer* m_Backend;
@@ -107,6 +108,10 @@ private:
     pl_renderer m_Renderer = nullptr;
     pl_tex m_Textures[PL_MAX_PLANES] = {};
     pl_color_space m_LastColorspace = {};
+
+    static const int k_MaxUserHooks = 8;
+    const struct pl_hook *m_UserHooks[k_MaxUserHooks] = {};
+    int m_NumUserHooks = 0;
 
 #ifdef PLVK_USE_EARLY_RENDER_TO_WAIT
     pl_overlay m_EmptyOverlay = {};

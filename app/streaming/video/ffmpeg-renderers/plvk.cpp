@@ -7,10 +7,21 @@
 // Implementation in plvk_c.c
 #define PL_LIBAV_IMPLEMENTATION 0
 #include <libplacebo/utils/libav.h>
+#include <libplacebo/shaders/custom.h>
+#include <libplacebo/filters.h>
+
+#include <QDir>
+#include <QFile>
+#include <QSaveFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <SDL_vulkan.h>
 
 extern "C" {
+#include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
 #include <libavutil/hwcontext_drm.h>
 #include <libavutil/hwcontext_vulkan.h>
 }
@@ -176,6 +187,13 @@ PlVkRenderer::~PlVkRenderer()
         for (int i = 0; i < (int)SDL_arraysize(m_Textures); i++) {
             pl_tex_destroy(m_Vulkan->gpu, &m_Textures[i]);
         }
+    }
+
+    if (m_Vulkan != nullptr) {
+        for (int i = 0; i < m_NumUserHooks; i++) {
+            pl_mpv_user_shader_destroy(&m_UserHooks[i]);
+        }
+        m_NumUserHooks = 0;
     }
 
     {
@@ -452,6 +470,7 @@ bool PlVkRenderer::isExtensionSupportedByPhysicalDevice(VkPhysicalDevice device,
     return false;
 }
 
+
 #define POPULATE_FUNCTION(name) \
     fn_##name = (PFN_##name)m_PlVkInstance->get_proc_addr(m_PlVkInstance->instance, #name); \
     if (fn_##name == nullptr) { \
@@ -579,6 +598,8 @@ bool PlVkRenderer::initialize(PDECODER_PARAMETERS params)
                      "pl_renderer_create() failed");
         return false;
     }
+
+    loadUserShaders();
 
 #ifdef PLVK_USE_EARLY_RENDER_TO_WAIT
     SDL_Surface *emptySurface = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 0, SDL_PIXELFORMAT_ARGB8888);
@@ -748,11 +769,9 @@ bool PlVkRenderer::mapAvFrameToPlacebo(const AVFrame *frame, pl_frame* mappedFra
         mappedFrame->color.hdr.min_luma = PL_COLOR_HDR_BLACK;
     }
 
-    // HACK: AMF AV1 encoding on the host PC does not set full color range properly in the
-    // bitstream data, so libplacebo incorrectly renders the content as limited range.
-    //
-    // As a workaround, set full range manually in the mapped frame ourselves.
-    mappedFrame->repr.levels = PL_COLOR_LEVELS_FULL;
+    // 2026-11-02 本 fork 移除上游的 AMF 全范围 hack：无条件设 PL_COLOR_LEVELS_FULL
+    // 会把 Sunshine/VAAPI 有限范围流的黑位（码值 16）当作全范围直接显示成灰、
+    // 分区背光关不掉。改为信任 pl_map_avframe_ex 按码流标注的范围映射。
 
     return true;
 }
@@ -997,6 +1016,71 @@ void PlVkRenderer::waitToRender()
     }
 }
 
+void PlVkRenderer::loadUserShaders()
+{
+    const QByteArray shaderOverride = qgetenv("MOONLIGHT_GLSL_SHADER");
+    const int cunnyEnabled = qEnvironmentVariableIntValue("MOONLIGHT_CUNNY");
+    if (shaderOverride.isEmpty() && cunnyEnabled <= 0) {
+        return;
+    }
+
+    QStringList files;
+    if (!shaderOverride.isEmpty()) {
+        files = QString::fromLocal8Bit(shaderOverride).split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    }
+    else {
+        QString dir = QString::fromLocal8Bit(qgetenv("MOONLIGHT_CUNNY_DIR"));
+        if (dir.isEmpty()) {
+            dir = QDir::homePath() + QStringLiteral("/.local/share/moonlight-cunny");
+        }
+        if (qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_RANGE") == 3) {
+            files << (dir + QStringLiteral("/range-expand-main.glsl"));
+        }
+        const int model = qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_MODEL");
+        if (model == 1 || model == 2) {
+            files << (dir + (model == 1 ? QStringLiteral("/CuNNy-4x32-NVL.glsl")
+                                        : QStringLiteral("/CuNNy-8x32-NVL.glsl")));
+        }
+    }
+
+    for (const QString &path : files) {
+        if (m_NumUserHooks >= k_MaxUserHooks) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Too many libplacebo shaders, skipping: %s",
+                         qPrintable(path));
+            break;
+        }
+
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Failed to open libplacebo shader: %s",
+                         qPrintable(path));
+            continue;
+        }
+
+        const QByteArray src = file.readAll();
+        const struct pl_hook *hook = pl_mpv_user_shader_parse(m_Vulkan->gpu, src.constData(), src.size());
+        if (!hook) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Failed to parse libplacebo shader: %s",
+                         qPrintable(path));
+            continue;
+        }
+
+        m_UserHooks[m_NumUserHooks++] = hook;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Loaded libplacebo shader: %s",
+                    qPrintable(path));
+    }
+
+    if (m_NumUserHooks > 0) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "CuNNy pipeline active (%d hook(s))",
+                    m_NumUserHooks);
+    }
+}
+
 void PlVkRenderer::cleanupRenderContext()
 {
     // We have to submit a pending swapchain frame before shutting down
@@ -1005,6 +1089,63 @@ void PlVkRenderer::cleanupRenderContext()
         pl_swapchain_submit_frame(m_Swapchain);
         m_HasPendingSwapchainFrame = false;
     }
+}
+
+// Download only the selected frame, after libplacebo releases its mapping.
+static int saveDecoderFrame(const AVFrame *frame, const QString &dir)
+{
+    const AVFrame *cpu = frame;
+    AVFrame *download = nullptr;
+    const auto format = static_cast<AVPixelFormat>(frame->format);
+    const auto *desc = av_pix_fmt_desc_get(format);
+    if (!desc) return AVERROR(EINVAL);
+    if (desc->flags & AV_PIX_FMT_FLAG_HWACCEL) {
+        if (!frame->hw_frames_ctx) return AVERROR(ENOSYS);
+        download = av_frame_alloc();
+        if (!download) return AVERROR(ENOMEM);
+        const int err = av_hwframe_transfer_data(download, frame, 0);
+        if (err < 0) {
+            av_frame_free(&download);
+            return err;
+        }
+        cpu = download;
+    }
+
+    const auto fmt = static_cast<AVPixelFormat>(cpu->format);
+    const int w = frame->width, h = frame->height;
+    const int size = av_image_get_buffer_size(fmt, w, h, 1);
+    if (size <= 0) {
+        av_frame_free(&download);
+        return AVERROR(EINVAL);
+    }
+    QByteArray pixels(size, Qt::Uninitialized);
+    const int copied = av_image_copy_to_buffer(reinterpret_cast<uint8_t *>(pixels.data()), size,
+                                               cpu->data, cpu->linesize, fmt, w, h, 1);
+    av_frame_free(&download);
+    if (copied != size) return copied < 0 ? copied : AVERROR(EIO);
+
+    const QJsonObject metadata {
+        {"width", w}, {"height", h}, {"bytes", size},
+        {"pts", QString::number(frame->pts)},
+        {"decoder_format", QString::fromLatin1(desc->name)},
+        {"pix_fmt", QString::fromLatin1(av_get_pix_fmt_name(fmt))},
+        {"color_range", QString::fromLatin1(av_color_range_name(frame->color_range))},
+        {"color_space", QString::fromLatin1(av_color_space_name(frame->colorspace))},
+        {"color_transfer", QString::fromLatin1(av_color_transfer_name(frame->color_trc))},
+        {"color_primaries", QString::fromLatin1(av_color_primaries_name(frame->color_primaries))},
+        {"chroma_location", QString::fromLatin1(av_chroma_location_name(frame->chroma_location))}
+    };
+    auto writeFile = [&](const QString &name, const QByteArray &data) {
+        QSaveFile file(dir + name);
+        return file.open(QIODevice::WriteOnly) &&
+               file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) &&
+               file.write(data) == data.size() && file.commit();
+    };
+    if (!writeFile(QStringLiteral("/decoder.yuv"), pixels) ||
+        !writeFile(QStringLiteral("/decoder.json"), QJsonDocument(metadata).toJson())) {
+        return AVERROR(EIO);
+    }
+    return 0;
 }
 
 void PlVkRenderer::renderFrame(AVFrame *frame)
@@ -1117,7 +1258,103 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
     // Render the video image and overlays into the swapchain buffer
     targetFrame.num_overlays = (int)overlays.size();
     targetFrame.overlays = overlays.data();
-    if (!pl_render_image(m_Renderer, &mappedFrame, &targetFrame, &pl_render_fast_params)) {
+
+    // Set source white before PQ encoding. SDR buffers have no headroom.
+    static const bool forceHdr = qgetenv("MOONLIGHT_FORCE_HDR") == "1";
+    static const int whiteNits = qEnvironmentVariableIntValue("MOONLIGHT_SDR_REFERENCE_LUM");
+    const bool sdr = !pl_color_space_is_hdr(&mappedFrame.color);
+    const bool usePq = forceHdr && sdr;
+    static const int range = qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_RANGE");
+    static const int transfer = qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_TRC");
+    static const int saturation = qBound(0, qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_SAT"), 200);
+    static const int temperature = qBound(-100, qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_TEMP"), 100);
+    const pl_frame decoded = mappedFrame;
+    if (sdr) {
+        if (range == 1 || range == 2) {
+            mappedFrame.repr.levels = range == 1 ? PL_COLOR_LEVELS_LIMITED : PL_COLOR_LEVELS_FULL;
+        }
+        if (transfer == 0) {
+            mappedFrame.color.transfer = PL_COLOR_TRC_SRGB;
+        } else if (transfer == 2) {
+            mappedFrame.color.transfer = PL_COLOR_TRC_BT_1886;
+        }
+    }
+    if (usePq && targetFrame.color.transfer == PL_COLOR_TRC_PQ && whiteNits >= 80 && whiteNits <= 1000) {
+        mappedFrame.color.hdr.max_luma = whiteNits;
+        mappedFrame.color.hdr.min_luma = PL_COLOR_HDR_BLACK;
+    }
+
+    struct pl_render_params renderParams = pl_render_fast_params;
+    pl_color_adjustment adjustment = pl_color_adjustment_neutral;
+    if (sdr) {
+        adjustment.saturation = saturation / 100.0f;
+        adjustment.temperature = temperature / 100.0f;
+        renderParams.color_adjustment = &adjustment;
+    }
+    if (sdr && m_NumUserHooks > 0) {
+        renderParams.hooks = m_UserHooks;
+        renderParams.num_hooks = m_NumUserHooks;
+        renderParams.upscaler = &pl_filter_ewa_lanczos4sharpest;
+        renderParams.downscaler = &pl_filter_mitchell;
+        renderParams.sigmoid_params = &pl_sigmoid_default_params;
+    }
+
+    // Opt-in, one-shot sRGB comparisons prior to presentation. No swapchain readback.
+    static int capture = qEnvironmentVariableIntValue("MOONLIGHT_COLOR_CAPTURE");
+    QString captureDir;
+    if (sdr && capture > 0 && --capture == 0) {
+        const pl_gpu gpu = m_Vulkan->gpu;
+        const QString root = QDir::homePath() + QStringLiteral("/.cache/moonlight-cunny");
+        QDir().mkpath(root);
+        QTemporaryDir batch(root + QStringLiteral("/capture-XXXXXX"));
+        if (!batch.isValid()) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Color capture: %s", qPrintable(batch.errorString()));
+        } else {
+            batch.setAutoRemove(false);
+            captureDir = batch.path();
+            const QString &dir = captureDir;
+            auto save = [&](const pl_frame &src, const pl_render_params &params, int w, int h, const QString &name) {
+                pl_tex_params texParams = {};
+                texParams.w = w;
+                texParams.h = h;
+                texParams.format = pl_find_named_fmt(gpu, "rgba8");
+                texParams.renderable = true;
+                texParams.host_readable = true;
+                if (!texParams.format || w <= 0 || h <= 0) return;
+                pl_frame dst = {};
+                dst.color = pl_color_space_srgb;
+                dst.repr = pl_color_repr_rgb;
+                dst.num_planes = 1;
+                auto &plane = dst.planes[0];
+                plane.texture = pl_tex_create(gpu, &texParams);
+                if (!plane.texture) return;
+                plane.components = 4;
+                for (int i = 0; i < 4; i++) plane.component_mapping[i] = i;
+                QByteArray data(w * h * 4, Qt::Uninitialized);
+                pl_tex_transfer_params download = {};
+                download.tex = plane.texture;
+                download.ptr = data.data();
+                QFile file(dir + name);
+                bool ok = pl_render_image(m_Renderer, &src, &dst, &params) && pl_tex_download(gpu, &download)
+                       && file.open(QIODevice::WriteOnly | QIODevice::Truncate);
+                if (ok) {
+                    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                    const QByteArray header = QByteArray("P6\n") + QByteArray::number(w) + " " + QByteArray::number(h) + "\n255\n";
+                    for (int i = 0; i < w * h; i++) {
+                        for (int c = 0; c < 3; c++) data[3*i+c] = data[4*i+c];
+                    }
+                    ok = file.write(header) == header.size() && file.write(data.constData(), w*h*3) == w*h*3;
+                }
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Color capture %s: %s", qPrintable(name), ok ? "saved" : "failed");
+                pl_tex_destroy(gpu, &plane.texture);
+            };
+            pl_frame preview = mappedFrame;
+            preview.color.hdr = decoded.color.hdr;
+            save(decoded, pl_render_fast_params, src.w, src.h, QStringLiteral("/decoded.ppm"));
+            save(preview, renderParams, dst.w, dst.h, QStringLiteral("/processed.ppm"));
+        }
+    }
+    if (!pl_render_image(m_Renderer, &mappedFrame, &targetFrame, &renderParams)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "pl_render_image() failed");
         // NB: We must fallthrough to call pl_swapchain_submit_frame()
@@ -1161,6 +1398,11 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
     // current frame. The hint takes the lock held from start_frame to submit_frame.
     if (!pl_color_space_equal(&mappedFrame.color, &m_LastColorspace)) {
         m_LastColorspace = mappedFrame.color;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Color: levels %d->%d, transfer %d->%d, target %d, primaries %d->%d, hooks %d",
+                    decoded.repr.levels, mappedFrame.repr.levels, decoded.color.transfer,
+                    mappedFrame.color.transfer, targetFrame.color.transfer, mappedFrame.color.primaries,
+                    targetFrame.color.primaries, renderParams.num_hooks);
 
 #ifdef Q_OS_DARWIN
         // The Metal layer displays BT.709 with the sRGB gamma curve.
@@ -1170,7 +1412,11 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
         else
 #endif
         {
-            pl_swapchain_colorspace_hint(m_Swapchain, &mappedFrame.color);
+            if (usePq) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "SDR to HDR10: PQ active=%d, source white=%.0f nits",
+                            targetFrame.color.transfer == PL_COLOR_TRC_PQ, mappedFrame.color.hdr.max_luma);
+            }
+            pl_swapchain_colorspace_hint(m_Swapchain, usePq ? &pl_color_space_hdr10 : &mappedFrame.color);
         }
     }
 
@@ -1187,6 +1433,17 @@ UnmapExit:
     }
 
     unmapAvFrameFromPlacebo(frame, &mappedFrame);
+    if (!captureDir.isEmpty()) {
+        const int status = saveDecoderFrame(frame, captureDir);
+        if (status < 0) {
+            char reason[AV_ERROR_MAX_STRING_SIZE] = {};
+            av_strerror(status, reason, sizeof(reason));
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Raw capture in %s failed: %s (%d)",
+                         qPrintable(captureDir), reason, status);
+        } else {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Decoder frame saved in %s", qPrintable(captureDir));
+        }
+    }
 }
 
 bool PlVkRenderer::testRenderFrame(AVFrame *frame)

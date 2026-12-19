@@ -1,4 +1,5 @@
 import QtQuick 2.9
+import QtCore as Core
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.2
 import QtQuick.Window 2.2
@@ -98,6 +99,108 @@ Flickable {
         id: settingsColumn1
         width: settingsPage.width / 2
         spacing: 15
+
+        GroupBox {
+            width: parent.width - parent.leftPadding - parent.rightPadding
+            padding: 12
+            title: "<font color='skyblue'>Moonlight CuNNy</font>"
+            font.pointSize: 12
+
+            Core.Settings {
+                id: cunny
+                category: "CuNNy"
+                property int modelIndex: 2
+                property int rangeMode: 0
+                property int transferMode: 0
+                property bool explicitPq: false
+                property int saturation: 100
+                property int temperature: 0
+                property bool followSystemWhite: true
+                property int whiteNits: 203
+                property bool frameGeneration: true
+            }
+
+            Column {
+                width: parent.width
+                spacing: 5
+                Label { text: qsTr("超分辨率模型") }
+                ComboBox {
+                    width: parent.width
+                    model: [qsTr("关闭（原生缩放）"), "CuNNy 4×32 NVL · 2×", "CuNNy 8×32 NVL · 2×"]
+                    currentIndex: cunny.modelIndex
+                    onActivated: cunny.modelIndex = currentIndex
+                }
+                Label { text: qsTr("SDR 色彩管理 · 视频范围") }
+                ComboBox {
+                    width: parent.width
+                    model: [qsTr("自动（按视频标记）"), qsTr("强制有限范围"), qsTr("强制全范围"), qsTr("兼容旧版 RGB 扩展")]
+                    currentIndex: cunny.rangeMode
+                    onActivated: cunny.rangeMode = currentIndex
+                }
+                Label { text: qsTr("传递曲线") }
+                ComboBox {
+                    width: parent.width
+                    model: [qsTr("游戏原色 · sRGB"), qsTr("按视频标记"), "BT.1886"]
+                    currentIndex: cunny.transferMode
+                    onActivated: cunny.transferMode = currentIndex
+                }
+                Label { text: qsTr("饱和度 %1%").arg(cunny.saturation) }
+                Slider {
+                    width: parent.width; from: 0; to: 200; stepSize: 1
+                    value: cunny.saturation
+                    onMoved: cunny.saturation = Math.round(value)
+                }
+                Label { text: qsTr("色温偏移 %1 K").arg(cunny.temperature * 35) }
+                Slider {
+                    width: parent.width; from: -100; to: 100; stepSize: 1
+                    value: cunny.temperature
+                    onMoved: cunny.temperature = Math.round(value)
+                }
+                Button {
+                    text: qsTr("恢复色彩默认值")
+                    onClicked: {
+                        cunny.rangeMode = 0
+                        cunny.transferMode = 0
+                        cunny.saturation = 100
+                        cunny.temperature = 0
+                        cunny.explicitPq = false
+                        cunny.followSystemWhite = true
+                    }
+                }
+                CheckBox {
+                    text: qsTr("强制 SDR → HDR10（关闭时由系统映射）")
+                    checked: cunny.explicitPq
+                    onClicked: cunny.explicitPq = checked
+                }
+                CheckBox {
+                    text: qsTr("参考白跟随系统（启动时读取当前屏幕）")
+                    enabled: cunny.explicitPq
+                    checked: cunny.followSystemWhite
+                    onClicked: cunny.followSystemWhite = checked
+                }
+                Row {
+                    spacing: 10
+                    visible: cunny.explicitPq && !cunny.followSystemWhite
+                    Label { text: qsTr("参考白 (nit)"); anchors.verticalCenter: parent.verticalCenter }
+                    SpinBox {
+                        from: 80; to: 1000; stepSize: 10; editable: true
+                        value: cunny.whiteNits
+                        onValueModified: cunny.whiteNits = value
+                    }
+                }
+                CheckBox {
+                    text: qsTr("帧生成（lsfg-vk 2×）")
+                    checked: cunny.frameGeneration
+                    onClicked: cunny.frameGeneration = checked
+                }
+                Label {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                    text: qsTr("更改后请完全退出并重新启动 Moonlight CuNNy。")
+                }
+            }
+        }
 
         GroupBox {
             id: basicSettingsGroupBox

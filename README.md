@@ -1,4 +1,47 @@
-# Moonlight PC
+# Moonlight Cunny
+
+A Linux/Wayland fork of [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) for streaming visual novels and illustrated games. The client runs [CuNNy](https://github.com/funnyplanter/CuNNy) through libplacebo and Vulkan. A 1920×1080 stream scales directly to 3840×2160 with a 2× model, so the host can keep rendering at 1080p.
+
+## Build and run on Linux
+
+Install the [upstream Linux build dependencies](https://github.com/moonlight-stream/moonlight-qt/wiki/Building-from-Source), including Qt 6 with Wayland support, SDL, FFmpeg, libplacebo and Vulkan development files. Use a Vulkan-capable GPU and driver on the client.
+
+~~~sh
+git clone --recurse-submodules https://github.com/carrotciallo/moonlight-cunny.git
+cd moonlight-cunny
+mkdir -p build
+(cd build && qmake6 ../moonlight-qt.pro && make -j8)
+MOONLIGHT_LSFG=0 ./cunny/moonlight-cunny
+~~~
+
+Pair with [Sunshine](https://github.com/LizardByte/Sunshine) and start a stream. The [Wayland launcher](cunny/moonlight-cunny) selects Vulkan and locates the bundled shaders relative to the checkout. Set `MOONLIGHT_BIN` to use an existing executable or `MOONLIGHT_CUNNY_DIR` to use another shader directory. Look for `CuNNy pipeline active` in the client log.
+
+For an optional desktop entry, keep the checkout in place and make sure the desktop session has `~/.local/bin` on its PATH:
+
+~~~sh
+mkdir -p ~/.local/bin ~/.local/share/applications
+ln -s "$PWD/cunny/moonlight-cunny" ~/.local/bin/moonlight-cunny
+install -m644 cunny/moonlight-cunny.desktop ~/.local/share/applications/
+~~~
+
+## Tune the picture
+
+- Start with 1080p60 SDR, automatic range and forced PQ off. Compare the lighter 4x32 and heavier 8x32 models in settings. Launch with `MOONLIGHT_CUNNY=0` for a baseline without the bundled shaders.
+- For optional frame generation, install [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk) separately and configure a 2× profile named `moonlight-gal` or select one with `LSFGVK_PROFILE`. Run the launcher without `MOONLIGHT_LSFG=0`. A 60 FPS stream can then target 120 FPS on a suitable display.
+- The launcher can read the focused Hyprland monitor’s SDR white level via hyprctl and Python 3. This is useful for explicit PQ output; it does not change the host signal.
+- 4:4:4 requires compatible host encoding and client decoding. Independent 10-bit SDR negotiation is not implemented. A 10-bit desktop does not establish stream bit depth.
+
+## Diagnose color differences
+
+Run `MOONLIGHT_COLOR_CAPTURE=120 ./cunny/moonlight-cunny` and start a stream. Compare `decoded.ppm` and `processed.ppm` under `~/.cache/moonlight-cunny/capture-*` with the host image. Captures include screen contents. Omit the variable for normal use.
+
+## Credits and licensing
+
+Moonlight retains its upstream license. The bundled CuNNy models are by funnyplanter, licensed under [LGPL-3.0-or-later](cunny/shaders/LICENSE.CuNNy). Sunshine and lsfg-vk are separate projects. The downloads in the upstream documentation below are for the original client.
+
+---
+
+## Moonlight PC (upstream)
 
 [Moonlight PC](https://moonlight-stream.org) is an open source PC client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
 

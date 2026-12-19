@@ -480,6 +480,36 @@ int main(int argc, char *argv[])
         Path::initialize(false);
     }
 
+    // Configure the implicit Vulkan layer before Qt or SDL creates an instance.
+    QSettings cunny;
+    cunny.beginGroup("CuNNy");
+    const bool generateFrames = qEnvironmentVariableIsSet("MOONLIGHT_LSFG")
+        ? qgetenv("MOONLIGHT_LSFG") != "0" : cunny.value("frameGeneration", true).toBool();
+    if (!generateFrames) {
+        qputenv("DISABLE_LSFGVK", "1");
+    } else if (qEnvironmentVariableIsEmpty("LSFGVK_PROFILE")) {
+        qputenv("LSFGVK_PROFILE", "moonlight-gal");
+    }
+    if (qEnvironmentVariableIsEmpty("MOONLIGHT_FORCE_HDR")) {
+        qputenv("MOONLIGHT_FORCE_HDR", cunny.value("explicitPq", false).toBool() ? "1" : "0");
+    }
+    if (qEnvironmentVariableIsEmpty("MOONLIGHT_SDR_REFERENCE_LUM")) {
+        const QByteArray white = cunny.value("followSystemWhite", true).toBool()
+            ? qgetenv("MOONLIGHT_SYSTEM_WHITE") : cunny.value("whiteNits", 203).toByteArray();
+        if (!white.isEmpty()) {
+            qputenv("MOONLIGHT_SDR_REFERENCE_LUM", white);
+        }
+    }
+    if (qEnvironmentVariableIsEmpty("MOONLIGHT_CUNNY")) {
+        qputenv("MOONLIGHT_CUNNY", "1");
+    }
+    qputenv("MOONLIGHT_CUNNY_MODEL", cunny.value("modelIndex", 2).toByteArray());
+    qputenv("MOONLIGHT_CUNNY_RANGE", cunny.value("rangeMode", 0).toByteArray());
+    qputenv("MOONLIGHT_CUNNY_TRC", cunny.value("transferMode", 0).toByteArray());
+    qputenv("MOONLIGHT_CUNNY_SAT", cunny.value("saturation", 100).toByteArray());
+    qputenv("MOONLIGHT_CUNNY_TEMP", cunny.value("temperature", 0).toByteArray());
+    cunny.endGroup();
+
     // Override the default QML cache directory with the one we chose
     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH")) {
         qputenv("QML_DISK_CACHE_PATH", Path::getQmlCacheDir().toUtf8());
