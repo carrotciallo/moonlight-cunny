@@ -112,6 +112,7 @@ Flickable {
                 property int modelIndex: 2
                 property int rangeMode: 0
                 property int transferMode: 0
+                property bool tenBitSdr: false
                 property bool explicitPq: false
                 property int saturation: 100
                 property int temperature: 0
@@ -166,6 +167,12 @@ Flickable {
                         cunny.explicitPq = false
                         cunny.followSystemWhite = true
                     }
+                }
+                CheckBox {
+                    text: qsTr("10-bit SDR（AV1 / HEVC，需主机保持 SDR）")
+                    enabled: !StreamingPreferences.enableHdr
+                    checked: cunny.tenBitSdr
+                    onClicked: cunny.tenBitSdr = checked
                 }
                 CheckBox {
                     text: qsTr("强制 SDR → HDR10（关闭时由系统映射）")

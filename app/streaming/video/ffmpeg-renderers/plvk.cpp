@@ -701,7 +701,7 @@ bool PlVkRenderer::createSwapchain(int depth)
     vkSwapchainParams.present_mode = m_VkPresentMode;
     vkSwapchainParams.swapchain_depth = depth;
 #if PL_API_VER >= 338
-    vkSwapchainParams.disable_10bit_sdr = true; // Some drivers don't dither 10-bit SDR output correctly
+    vkSwapchainParams.disable_10bit_sdr = qEnvironmentVariableIntValue("MOONLIGHT_SDR_SESSION") != 1;
 #endif
 
     {
@@ -1150,6 +1150,9 @@ static int saveDecoderFrame(const AVFrame *frame, const QString &dir)
 
 void PlVkRenderer::renderFrame(AVFrame *frame)
 {
+#ifdef __linux__
+    frame = m_Live444.latest(frame);
+#endif
     pl_frame mappedFrame, targetFrame;
 
     // If waitToRender() failed to get the next swapchain frame, skip

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "renderer.h"
+#include "live444.h"
 
 #ifdef Q_OS_WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -22,6 +23,7 @@ public:
     void unmapVideoToolboxFromPlacebo(pl_frame* mappedFrame);
 
 private:
+
     pl_vulkan m_Vulkan;
     /* CVMetalTextureCacheRef */ void* m_TextureCache = nullptr;
 };
@@ -36,6 +38,8 @@ private:
 #define PLVK_USE_EARLY_RENDER_TO_WAIT 1
 
 #endif
+
+
 
 class PlVkRenderer : public IFFmpegRenderer {
 public:
@@ -146,6 +150,9 @@ private:
     } m_Overlays[Overlay::OverlayMax] = {};
 
     // Device context used for hwaccel decoders
+#ifdef __linux__
+    Live444Source m_Live444;
+#endif
     AVBufferRef* m_HwDeviceCtx = nullptr;
 
     // Vulkan functions we call directly

@@ -508,6 +508,7 @@ int main(int argc, char *argv[])
     qputenv("MOONLIGHT_CUNNY_TRC", cunny.value("transferMode", 0).toByteArray());
     qputenv("MOONLIGHT_CUNNY_SAT", cunny.value("saturation", 100).toByteArray());
     qputenv("MOONLIGHT_CUNNY_TEMP", cunny.value("temperature", 0).toByteArray());
+    qputenv("MOONLIGHT_10BIT_SDR", cunny.value("tenBitSdr", false).toBool() ? "1" : "0");
     cunny.endGroup();
 
     // Override the default QML cache directory with the one we chose
