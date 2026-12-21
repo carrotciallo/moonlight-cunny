@@ -64,6 +64,19 @@ Open the latest `~/.cache/moonlight-cunny/capture-*` directory. Compare **decode
 
 4:4:4 requires support from both the host encoder and the client decoder. This fork does not independently negotiate 10-bit SDR. The desktop’s output bit depth alone cannot tell you the stream’s bit depth.
 
+## Measure a change
+
+[cunny/bench.py](cunny/bench.py) records JSON baselines and compares them. Run it on an otherwise idle machine:
+
+~~~sh
+cunny/bench.py replay -o before.json                      # 4:4:4 receiver latency and fidelity
+cunny/bench.py render -o render.json                      # GPU time per model and sharpening setting
+cunny/bench.py session SSH_HOST COMPUTER -o session.json  # real streams, fullscreen
+cunny/bench.py compare before.json after.json
+~~~
+
+`replay` keeps its encoded input in `~/.cache/moonlight-cunny/bench`; results are comparable only while that file is unchanged. `replay` and `session` need the deployed 4:4:4 tools. None of the modes measure input-to-photon latency or audio/video skew.
+
 ## Desktop shortcut
 
 Run these commands from the repository root. Keep the checkout in place and make sure your desktop session includes `~/.local/bin` in `PATH`.
