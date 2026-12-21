@@ -42,13 +42,21 @@ If the whole picture looks soft, check the output size first. The client log pri
 
 ## Add frame generation
 
-On a 120 Hz or faster display, a 60 FPS stream can target 120 FPS with a 2× lsfg-vk profile. Install lsfg-vk separately, follow its setup instructions and enable frame generation in the client. The default profile name is `moonlight-gal`. To use a different profile, pass its name at launch:
+Choose an engine under **frame generation** in the client settings, then restart the client. Both are Vulkan layers that you install separately. CuNNy scales the image; the layer adds intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
+
+**[MAKO FG](https://github.com/eugeniosegala/MAKO)** does not need Lossless Scaling. Its layer source is public, but the model program ships as a binary and its weights carry a non-commercial license. Extract the MAKO Renderer Linux archive to `~/.local/opt/mako`, use its own installer, or point `MOONLIGHT_MAKO_DIR` at the extracted directory.
+
+- The automatic multiplier divides the display’s refresh rate by the stream’s frame rate, up to 5×. MAKO does not pace its output, so a multiplier that is too low for the display shows frames unevenly.
+- Visual novels tolerate latency well. Streaming at 30 FPS leaves twice the GPU time per frame for CuNNy 8x32, and 5× yields 150 FPS on a 165 Hz display.
+- Fine lines on fast-moving sprites can tear, and characters that appear one by one can flicker briefly. Setting the game’s text speed to instant avoids the latter.
+
+**[lsfg-vk](https://github.com/PancakeTAS/lsfg-vk)** requires Lossless Scaling. A 60 FPS stream can target 120 FPS with a 2× profile. The default profile name is `moonlight-gal`; set `LSFGVK_PROFILE` to use another.
+
+If the selected engine is not installed, the client logs a warning and streams without it. To override the settings for one launch, set `MOONLIGHT_FRAMEGEN` to `off`, `lsfg` or `mako`:
 
 ~~~sh
-LSFGVK_PROFILE=my-profile ./cunny/moonlight-cunny
+MOONLIGHT_FRAMEGEN=mako MAKO_MULTIPLIER=4 ./cunny/moonlight-cunny
 ~~~
-
-CuNNy scales the image; lsfg-vk generates intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
 
 ## Check color and brightness
 

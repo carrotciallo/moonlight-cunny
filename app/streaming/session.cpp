@@ -1,5 +1,6 @@
 #include "session.h"
 #include "settings/streamingpreferences.h"
+#include "streaming/framegen.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
 
@@ -673,6 +674,9 @@ bool Session::initialize(QQuickWindow* qtWindow)
 
     m_StreamConfig.fps = m_Preferences->fps;
     m_StreamConfig.bitrate = m_Preferences->bitrateKbps;
+
+    // Must precede decoder probing, which creates the Vulkan instance
+    FrameGen::configureStream(m_StreamConfig.fps, qtWindow->screen()->refreshRate());
 
 #ifndef STEAM_LINK
     // Opt-in to all encryption features if we detect that the platform

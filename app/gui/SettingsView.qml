@@ -119,7 +119,8 @@ Flickable {
                 property int sharpness: 0
                 property bool followSystemWhite: true
                 property int whiteNits: 203
-                property bool frameGeneration: true
+                property int frameGenerator: 1
+                property int makoMultiplier: 0
             }
 
             Column {
@@ -204,10 +205,24 @@ Flickable {
                         onValueModified: cunny.whiteNits = value
                     }
                 }
-                CheckBox {
-                    text: qsTr("帧生成（lsfg-vk 2×）")
-                    checked: cunny.frameGeneration
-                    onClicked: cunny.frameGeneration = checked
+                Label { text: qsTr("帧生成") }
+                ComboBox {
+                    width: parent.width
+                    model: [qsTr("关闭"), "lsfg-vk · 2×", "MAKO FG"]
+                    currentIndex: cunny.frameGenerator
+                    onActivated: cunny.frameGenerator = currentIndex
+                }
+                Label {
+                    text: qsTr("MAKO 倍率")
+                    visible: cunny.frameGenerator === 2
+                }
+                ComboBox {
+                    width: parent.width
+                    visible: cunny.frameGenerator === 2
+                    model: [qsTr("自动（匹配屏幕刷新率）"), "2×", "3×", "4×", "5×"]
+                    // Stored as the multiplier itself, with 0 for automatic
+                    currentIndex: cunny.makoMultiplier < 2 ? 0 : cunny.makoMultiplier - 1
+                    onActivated: cunny.makoMultiplier = currentIndex === 0 ? 0 : currentIndex + 1
                 }
                 Label {
                     width: parent.width
