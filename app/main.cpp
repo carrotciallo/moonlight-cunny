@@ -503,11 +503,16 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("MOONLIGHT_CUNNY")) {
         qputenv("MOONLIGHT_CUNNY", "1");
     }
-    qputenv("MOONLIGHT_CUNNY_MODEL", cunny.value("modelIndex", 2).toByteArray());
+    if (qEnvironmentVariableIsEmpty("MOONLIGHT_CUNNY_MODEL")) {
+        qputenv("MOONLIGHT_CUNNY_MODEL", cunny.value("modelIndex", 2).toByteArray());
+    }
     qputenv("MOONLIGHT_CUNNY_RANGE", cunny.value("rangeMode", 0).toByteArray());
     qputenv("MOONLIGHT_CUNNY_TRC", cunny.value("transferMode", 0).toByteArray());
     qputenv("MOONLIGHT_CUNNY_SAT", cunny.value("saturation", 100).toByteArray());
     qputenv("MOONLIGHT_CUNNY_TEMP", cunny.value("temperature", 0).toByteArray());
+    if (qEnvironmentVariableIsEmpty("MOONLIGHT_CUNNY_SHARPEN")) {
+        qputenv("MOONLIGHT_CUNNY_SHARPEN", cunny.value("sharpness", 0).toByteArray());
+    }
     qputenv("MOONLIGHT_10BIT_SDR", cunny.value("tenBitSdr", false).toBool() ? "1" : "0");
     cunny.endGroup();
 

@@ -985,6 +985,11 @@ void PlVkRenderer::waitToRender()
         // Swapchain (re)creation can fail if the window is occluded
         return;
     }
+    if (vkDrawableW != m_LoggedOutputWidth || vkDrawableH != m_LoggedOutputHeight) {
+        m_LoggedOutputWidth = vkDrawableW;
+        m_LoggedOutputHeight = vkDrawableH;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Vulkan output: %dx%d", vkDrawableW, vkDrawableH);
+    }
 
     // Get the next swapchain buffer for rendering. If this fails, renderFrame()
     // will try again.
@@ -1025,6 +1030,7 @@ void PlVkRenderer::loadUserShaders()
     }
 
     QStringList files;
+    const int sharpness = qBound(0, qEnvironmentVariableIntValue("MOONLIGHT_CUNNY_SHARPEN"), 100);
     if (!shaderOverride.isEmpty()) {
         files = QString::fromLocal8Bit(shaderOverride).split(QLatin1Char(':'), Qt::SkipEmptyParts);
     }
@@ -1040,6 +1046,9 @@ void PlVkRenderer::loadUserShaders()
         if (model == 1 || model == 2) {
             files << (dir + (model == 1 ? QStringLiteral("/CuNNy-4x32-NVL.glsl")
                                         : QStringLiteral("/CuNNy-8x32-NVL.glsl")));
+        }
+        if (sharpness > 0) {
+            files << (dir + QStringLiteral("/sharpen.glsl"));
         }
     }
 
@@ -1066,6 +1075,13 @@ void PlVkRenderer::loadUserShaders()
                          "Failed to parse libplacebo shader: %s",
                          qPrintable(path));
             continue;
+        }
+
+        for (int i = 0; shaderOverride.isEmpty() && i < hook->num_parameters; i++) {
+            if (!strcmp(hook->parameters[i].name, "strength")) {
+                hook->parameters[i].data->f = sharpness / 100.0f;
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Sharpening strength: %d%%", sharpness);
+            }
         }
 
         m_UserHooks[m_NumUserHooks++] = hook;

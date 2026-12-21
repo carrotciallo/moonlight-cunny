@@ -113,6 +113,9 @@ private:
     pl_tex m_Textures[PL_MAX_PLANES] = {};
     pl_color_space m_LastColorspace = {};
 
+    int m_LoggedOutputWidth = 0;
+    int m_LoggedOutputHeight = 0;
+
     static const int k_MaxUserHooks = 8;
     const struct pl_hook *m_UserHooks[k_MaxUserHooks] = {};
     int m_NumUserHooks = 0;

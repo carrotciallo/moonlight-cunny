@@ -116,6 +116,7 @@ Flickable {
                 property bool explicitPq: false
                 property int saturation: 100
                 property int temperature: 0
+                property int sharpness: 0
                 property bool followSystemWhite: true
                 property int whiteNits: 203
                 property bool frameGeneration: true
@@ -130,6 +131,14 @@ Flickable {
                     model: [qsTr("关闭（原生缩放）"), "CuNNy 4×32 NVL · 2×", "CuNNy 8×32 NVL · 2×"]
                     currentIndex: cunny.modelIndex
                     onActivated: cunny.modelIndex = currentIndex
+                }
+                Label {
+                    text: cunny.sharpness > 0 ? qsTr("锐化 %1%").arg(cunny.sharpness) : qsTr("锐化（关闭）")
+                }
+                Slider {
+                    width: parent.width; from: 0; to: 100; stepSize: 1
+                    value: cunny.sharpness
+                    onMoved: cunny.sharpness = Math.round(value)
                 }
                 Label { text: qsTr("SDR 色彩管理 · 视频范围") }
                 ComboBox {

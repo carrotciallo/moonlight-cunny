@@ -28,6 +28,18 @@ The [launcher](cunny/moonlight-cunny) selects Wayland, requests Vulkan and locat
 MOONLIGHT_CUNNY=0 MOONLIGHT_LSFG=0 ./cunny/moonlight-cunny
 ~~~
 
+To switch models without opening the settings, set `MOONLIGHT_CUNNY_MODEL` to `0` (off), `1` (4x32) or `2` (8x32).
+
+## Sharpen the result
+
+The **sharpening** slider in the client settings runs from 0 to 100% and is off by default. It applies [one small shader](cunny/shaders/sharpen.glsl) after upscaling, for SDR streams only. Start around 30–50%; near 100%, diagonal strokes begin to look jagged. Restart the client after changing it, or override it for one launch:
+
+~~~sh
+MOONLIGHT_CUNNY_SHARPEN=50 ./cunny/moonlight-cunny
+~~~
+
+If the whole picture looks soft, check the output size first. The client log prints `Vulkan output: WIDTHxHEIGHT`, which should match the panel's native resolution in fullscreen.
+
 ## Add frame generation
 
 On a 120 Hz or faster display, a 60 FPS stream can target 120 FPS with a 2× lsfg-vk profile. Install lsfg-vk separately, follow its setup instructions and enable frame generation in the client. The default profile name is `moonlight-gal`. To use a different profile, pass its name at launch:
