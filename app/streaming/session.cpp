@@ -1436,6 +1436,32 @@ void Session::updateOptimalWindowDisplayMode()
     SDL_DisplayMode desktopMode, bestMode, mode;
     int displayIndex = SDL_GetWindowDisplayIndex(m_Window);
 
+    // On devices with slow GPUs, we will try to match the display mode
+    // to the video stream to offload the scaling work to the display.
+    //
+    // We also try to match the video resolution if we're using KMSDRM,
+    // because scaling on the display is generally higher quality than
+    // scaling performed by drmModeSetPlane().
+    bool matchVideo;
+    if (!Utils::getEnvironmentVariableOverride("MATCH_DISPLAY_MODE_TO_VIDEO", &matchVideo)) {
+        matchVideo = WMUtils::isGpuSlow() || QString(SDL_GetCurrentVideoDriver()) == "KMSDRM";
+    }
+
+    // Wayland clients cannot change the display mode. SDL emulates smaller modes
+    // by letting the compositor stretch a smaller buffer, and the desktop mode it
+    // reports may be in scaled logical units. Render at the native resolution
+    // unless we are deliberately offloading the scaling work.
+    if (!matchVideo && QString(SDL_GetCurrentVideoDriver()) == "wayland") {
+        SDL_Rect safeArea;
+        if (StreamUtils::getNativeDesktopMode(displayIndex, &bestMode, &safeArea)) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Using native Wayland display mode: %dx%dx%d",
+                        bestMode.w, bestMode.h, bestMode.refresh_rate);
+            SDL_SetWindowDisplayMode(m_Window, &bestMode);
+            return;
+        }
+    }
+
     // Try the current display mode first. On macOS, this will be the normal
     // scaled desktop resolution setting.
     if (SDL_GetDesktopDisplayMode(displayIndex, &desktopMode) == 0) {
@@ -1453,17 +1479,6 @@ void Session::updateOptimalWindowDisplayMode()
                     "SDL_GetDesktopDisplayMode() failed: %s",
                     SDL_GetError());
         return;
-    }
-
-    // On devices with slow GPUs, we will try to match the display mode
-    // to the video stream to offload the scaling work to the display.
-    //
-    // We also try to match the video resolution if we're using KMSDRM,
-    // because scaling on the display is generally higher quality than
-    // scaling performed by drmModeSetPlane().
-    bool matchVideo;
-    if (!Utils::getEnvironmentVariableOverride("MATCH_DISPLAY_MODE_TO_VIDEO", &matchVideo)) {
-        matchVideo = WMUtils::isGpuSlow() || QString(SDL_GetCurrentVideoDriver()) == "KMSDRM";
     }
 
     bestMode = desktopMode;

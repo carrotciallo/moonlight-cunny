@@ -25,6 +25,32 @@ def stop(child):
         child.wait()
 
 
+def pin_command():
+    """Keep the receiver on performance cores of a hybrid Intel CPU.
+
+    A receiver that migrates to slower cores can exceed the frame budget and
+    build up a backlog. LIVE444_CPUS overrides the CPU list; empty disables it.
+    """
+    cpus = os.environ.get('LIVE444_CPUS')
+    if cpus is None:
+        try:
+            cpus = Path('/sys/devices/cpu_core/cpus').read_text().strip()
+        except OSError:
+            cpus = ''
+    if not cpus:
+        return []
+    command = ['taskset', '-c', cpus]
+    try:
+        usable = sp.run([*command, 'true'], stderr=sp.DEVNULL).returncode == 0
+    except FileNotFoundError:
+        usable = False
+    if not usable:
+        print(f'Live444: cannot pin the receiver to CPUs {cpus}', flush=True)
+        return []
+    print(f'Live444: receiver pinned to CPUs {cpus}', flush=True)
+    return command
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('host', help='SSH alias of the paired Sunshine host')
@@ -54,7 +80,7 @@ def main():
             command = [str(native), mode]
         else:
             command = ['bash', str(ROOT / 'live444.sh'), 'receive', '1920', '1080', '60']
-        receiver = sp.Popen(command,
+        receiver = sp.Popen([*pin_command(), *command],
                             stdin=remote.stdout, stdout=sp.DEVNULL, env=env, start_new_session=True)
         remote.stdout.close()
         stack.callback(stop, receiver)

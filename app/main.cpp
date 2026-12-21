@@ -20,6 +20,8 @@
 #include <QTime>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <QSettings>
 #include <QSurfaceFormat>
 #include <QUrl>
@@ -483,8 +485,24 @@ int main(int argc, char *argv[])
     // Configure the implicit Vulkan layer before Qt or SDL creates an instance.
     QSettings cunny;
     cunny.beginGroup("CuNNy");
-    const bool generateFrames = qEnvironmentVariableIsSet("MOONLIGHT_LSFG")
+    bool generateFrames = qEnvironmentVariableIsSet("MOONLIGHT_LSFG")
         ? qgetenv("MOONLIGHT_LSFG") != "0" : cunny.value("frameGeneration", true).toBool();
+    if (generateFrames) {
+        // With its DLL missing, lsfg-vk fails swapchain creation and ends the stream.
+        QFile config(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                     + QStringLiteral("/lsfg-vk/conf.toml"));
+        if (config.open(QIODevice::ReadOnly)) {
+            static const QRegularExpression dllSetting(QStringLiteral("^\\s*dll\\s*=\\s*\"([^\"]+)\""),
+                                                       QRegularExpression::MultilineOption);
+            const auto dll = dllSetting.match(QString::fromUtf8(config.readAll()));
+            if (dll.hasMatch() && !QFile::exists(dll.captured(1))) {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                            "Frame generation disabled, lsfg-vk DLL not found: %s",
+                            qPrintable(dll.captured(1)));
+                generateFrames = false;
+            }
+        }
+    }
     if (!generateFrames) {
         qputenv("DISABLE_LSFGVK", "1");
     } else if (qEnvironmentVariableIsEmpty("LSFGVK_PROFILE")) {
