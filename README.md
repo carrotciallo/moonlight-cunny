@@ -44,7 +44,7 @@ If the whole picture looks soft, check the output size first. The client log pri
 
 Choose an engine, multiplier and model options under **frame generation** in the client settings, then restart the client. Both engines are Vulkan layers that you install separately. CuNNy scales the image; the layer adds intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
 
-The automatic multiplier divides the display’s refresh rate by the stream’s frame rate, up to 5×. Too low a multiplier for the display shows frames unevenly with either engine. A higher flow scale tracks motion in more detail and uses more GPU time.
+Neither engine spaces its frames evenly on its own, and a variable refresh rate does not correct that. Motion is smoothest when the stream’s frame rate times the multiplier reaches the display’s refresh rate, such as 60 FPS at 3× on a 165 Hz display; the excess frames are dropped. A higher flow scale tracks motion in more detail and uses more GPU time.
 
 **[MAKO FG](https://github.com/eugeniosegala/MAKO)** does not need Lossless Scaling. Its layer source is public, but the model program ships as a binary and its weights carry a non-commercial license. Extract the MAKO Renderer Linux archive to `~/.local/opt/mako`, use its own installer, or point `MOONLIGHT_MAKO_DIR` at the extracted directory.
 

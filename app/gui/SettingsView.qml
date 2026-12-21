@@ -123,7 +123,7 @@ Flickable {
                 property bool followSystemWhite: true
                 property int whiteNits: 203
                 property int frameGenerator: 1
-                property int frameMultiplier: 0
+                property int frameMultiplier: 2
                 property int lsfgFlowScale: 50
                 property bool lsfgPerformanceMode: true
                 property int makoModel: 0
@@ -254,10 +254,10 @@ Flickable {
                 ComboBox {
                     width: parent.width
                     visible: cunny.frameGenerator !== 0
-                    model: [qsTr("自动（匹配屏幕刷新率）"), "2×", "3×", "4×", "5×"]
-                    // Stored as the multiplier itself, with 0 for automatic
-                    currentIndex: cunny.frameMultiplier < 2 ? 0 : cunny.frameMultiplier - 1
-                    onActivated: cunny.frameMultiplier = currentIndex === 0 ? 0 : currentIndex + 1
+                    model: ["2×", "3×", "4×", "5×"]
+                    // Stored as the multiplier itself
+                    currentIndex: Math.max(0, cunny.frameMultiplier - 2)
+                    onActivated: cunny.frameMultiplier = currentIndex + 2
                 }
                 Label {
                     text: qsTr("MAKO 模型")

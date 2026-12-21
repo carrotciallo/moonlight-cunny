@@ -1,6 +1,5 @@
 #include "session.h"
 #include "settings/streamingpreferences.h"
-#include "streaming/framegen.h"
 #include "streaming/sidechannel444.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
@@ -2277,9 +2276,6 @@ void Session::exec()
                                 "Disabling V-sync because refresh rate limit exceeded");
                     enableVsync = false;
                 }
-
-                // Must precede creation of the renderer's Vulkan instance
-                FrameGen::configureStream(m_StreamConfig.fps, displayHz);
 
                 // Choose a new decoder (hopefully the same one, but possibly
                 // not if a GPU was removed or something).

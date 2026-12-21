@@ -11,11 +11,6 @@ namespace
     // Values are stored in the settings and indexed by the settings page.
     enum class Engine { Off = 0, Lsfg = 1, Mako = 2 };
 
-    constexpr int k_MaxMultiplier = 5;
-
-    // The engine whose multiplier follows the display, or Off if it is fixed
-    Engine s_AutoEngine = Engine::Off;
-
     Engine selectedEngine(QSettings& settings)
     {
         const QByteArray name = qgetenv("MOONLIGHT_FRAMEGEN");
@@ -144,20 +139,9 @@ namespace
         setDefault("MAKO_FLOW_SCALE", flowScale(settings, "makoFlowScale", 80));
     }
 
-    void configureMultiplier(Engine engine, const char* variable, QSettings& settings)
+    QByteArray multiplier(QSettings& settings)
     {
-        if (!qEnvironmentVariableIsEmpty(variable)) {
-            return;
-        }
-        const int multiplier = settings.value("frameMultiplier", 0).toInt();
-        if (multiplier >= 2 && multiplier <= k_MaxMultiplier) {
-            qputenv(variable, QByteArray::number(multiplier));
-        }
-        else {
-            // Replaced once the stream's frame rate is known
-            qputenv(variable, "2");
-            s_AutoEngine = engine;
-        }
+        return QByteArray::number(qBound(2, settings.value("frameMultiplier", 2).toInt(), 5));
     }
 }
 
@@ -169,7 +153,7 @@ void FrameGen::configureLayer(QSettings& settings)
 
     case Engine::Lsfg:
         if (!qEnvironmentVariableIsSet("DISABLE_LSFGVK") && configureLsfg(settings)) {
-            configureMultiplier(Engine::Lsfg, "LSFGVK_MULTIPLIER", settings);
+            setDefault("LSFGVK_MULTIPLIER", multiplier(settings));
             return;
         }
         break;
@@ -177,7 +161,7 @@ void FrameGen::configureLayer(QSettings& settings)
     case Engine::Mako:
         if (const QString dir = makoLayerDir(); !dir.isEmpty()) {
             configureMako(dir, settings);
-            configureMultiplier(Engine::Mako, "MAKO_MULTIPLIER", settings);
+            setDefault("MAKO_MULTIPLIER", multiplier(settings));
         }
         else {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
@@ -187,31 +171,4 @@ void FrameGen::configureLayer(QSettings& settings)
     }
 
     qputenv("DISABLE_LSFGVK", "1");
-}
-
-void FrameGen::configureStream(int streamFps, int displayHz)
-{
-    if (s_AutoEngine == Engine::Off) {
-        return;
-    }
-
-    // Allow for truncated rates such as 119.88 Hz
-    const int multiplier = qBound(1, (displayHz + 1) / streamFps, k_MaxMultiplier);
-    const QByteArray value = QByteArray::number(qMax(2, multiplier));
-    if (s_AutoEngine == Engine::Mako) {
-        qputenv("MAKO_MULTIPLIER", value);
-        qputenv("MAKO_FRAME_GENERATION_ENABLED", multiplier > 1 ? "1" : "0");
-    }
-    else {
-        qputenv("LSFGVK_MULTIPLIER", value);
-        if (multiplier > 1) {
-            qunsetenv("DISABLE_LSFGVK");
-        }
-        else {
-            qputenv("DISABLE_LSFGVK", "1");
-        }
-    }
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                "%s frame generation: %d FPS x%d on a %d Hz display",
-                s_AutoEngine == Engine::Mako ? "MAKO" : "lsfg-vk", streamFps, multiplier, displayHz);
 }
