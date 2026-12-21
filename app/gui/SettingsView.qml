@@ -114,6 +114,9 @@ Flickable {
                 property int transferMode: 0
                 property bool tenBitSdr: false
                 property bool explicitPq: false
+                property bool sideChannel444: false
+                property string sideChannel444Computer: ""
+                property string sideChannel444Host: ""
                 property int saturation: 100
                 property int temperature: 0
                 property int sharpness: 0
@@ -188,6 +191,33 @@ Flickable {
                     enabled: !StreamingPreferences.enableHdr
                     checked: cunny.tenBitSdr
                     onClicked: cunny.tenBitSdr = checked
+                }
+                CheckBox {
+                    text: qsTr("双路 AV1 4:4:4（仅 1080p SDR）")
+                    enabled: !StreamingPreferences.enableHdr
+                    checked: cunny.sideChannel444
+                    onClicked: cunny.sideChannel444 = checked
+                }
+                Label {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                    visible: cunny.sideChannel444
+                    text: qsTr("通过 SSH 抓取主机的整个桌面，需先在主机部署抓取脚本并配置免密登录。只对下面这台主机生效，下次串流起作用。")
+                }
+                TextField {
+                    width: parent.width
+                    visible: cunny.sideChannel444
+                    placeholderText: qsTr("主机名（与 Moonlight 主界面显示的一致）")
+                    text: cunny.sideChannel444Computer
+                    onTextEdited: cunny.sideChannel444Computer = text
+                }
+                TextField {
+                    width: parent.width
+                    visible: cunny.sideChannel444
+                    placeholderText: qsTr("SSH 地址或别名")
+                    text: cunny.sideChannel444Host
+                    onTextEdited: cunny.sideChannel444Host = text
                 }
                 CheckBox {
                     text: qsTr("强制 SDR → HDR10（关闭时由系统映射）")

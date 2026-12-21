@@ -72,7 +72,24 @@ MOONLIGHT_COLOR_CAPTURE=120 ./cunny/moonlight-cunny
 
 Open the latest `~/.cache/moonlight-cunny/capture-*` directory. Compare **decoded.ppm** with the host image first, then compare **processed.ppm** with **decoded.ppm**. A tint already present in the decoded image points to an earlier stage than the shader pass. The files contain screen contents; review them before sharing.
 
-4:4:4 requires support from both the host encoder and the client decoder. This fork does not independently negotiate 10-bit SDR. The desktop’s output bit depth alone cannot tell you the stream’s bit depth.
+Moonlight’s own **Enable YUV 4:4:4** option requires support from both the host encoder and the client decoder; see the next section for an alternative. This fork does not independently negotiate 10-bit SDR. The desktop’s output bit depth alone cannot tell you the stream’s bit depth.
+
+## Stream 4:4:4 without a 4:4:4 encoder
+
+The **dual AV1 4:4:4** option captures the host’s desktop a second time over SSH and splits the full chroma across two ordinary AV1 streams. Sunshine still carries audio, input and fallback video. It is limited to 1080p SDR, shows the whole desktop rather than one application and runs three encodes on the host at once.
+
+1. Build the tools. The receiver needs the FFmpeg development files:
+
+   ~~~sh
+   cc -O3 -std=c11 cunny/live444.c -o live444
+   cc -O3 -std=c11 cunny/receive444.c -o receive444 $(pkg-config --cflags --libs libavformat libavcodec libavutil)
+   ~~~
+
+2. On the client, place `stream444.py`, `live444.sh`, `live444` and `receive444` in `~/.local/lib/moonlight-cunny`, or set `MOONLIGHT_LIVE444_DIR`.
+3. On the Linux host, place `capture444.sh`, `live444.sh` and `live444` in the same directory. The capture script needs passwordless `sudo` for `/usr/bin/ffmpeg`; adjust its `/dev/dri` device to your GPU.
+4. Set up key-based SSH access, enable the option and enter the computer’s name as Moonlight shows it, plus its SSH host or alias.
+
+Other computers are unaffected. If the side channel fails or stops, the client shows Sunshine’s video.
 
 ## Measure a change
 

@@ -198,6 +198,7 @@ SOURCES += \
     gui/appmodel.cpp \
     streaming/bandwidth.cpp \
     streaming/framegen.cpp \
+    streaming/sidechannel444.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
     path.cpp \
@@ -237,6 +238,7 @@ HEADERS += \
     streaming/video/decoder.h \
     streaming/bandwidth.h \
     streaming/framegen.h \
+    streaming/sidechannel444.h \
     streaming/streamutils.h \
     backend/autoupdatechecker.h \
     path.h \

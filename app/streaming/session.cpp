@@ -1,6 +1,7 @@
 #include "session.h"
 #include "settings/streamingpreferences.h"
 #include "streaming/framegen.h"
+#include "streaming/sidechannel444.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
 
@@ -1136,6 +1137,14 @@ bool Session::validateLaunch(SDL_Window* testWindow)
         }
     }
 
+    if (SideChannel444::isSelected(m_Computer->name)) {
+        const QString reason = SideChannel444::unavailableReason(m_StreamConfig.width, m_StreamConfig.height,
+                                                                 m_Preferences->enableHdr);
+        if (!reason.isEmpty()) {
+            emitLaunchWarning(tr("The 4:4:4 side channel is unavailable: %1.").arg(reason));
+        }
+    }
+
     if (m_Preferences->enableYUV444) {
         if (!(m_Computer->serverCodecModeSupport & SCM_MASK_YUV444)) {
             emitLaunchWarning(tr("Your host PC doesn't support YUV 4:4:4 streaming."));
@@ -2009,6 +2018,13 @@ void Session::exec()
 
     // Start rich presence to indicate we're in game
     RichPresenceManager presence(*m_Preferences, m_App.name);
+
+    SideChannel444 sideChannel;
+    if (SideChannel444::isSelected(m_Computer->name) &&
+            SideChannel444::unavailableReason(m_StreamConfig.width, m_StreamConfig.height,
+                                              m_Preferences->enableHdr).isEmpty()) {
+        sideChannel.start();
+    }
 
     // Toggle the stats overlay if requested by the user
     m_OverlayManager.setOverlayState(Overlay::OverlayDebug, m_Preferences->showPerformanceOverlay);
