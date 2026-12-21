@@ -9,7 +9,7 @@ namespace FrameGen
     // settings group to be open.
     void configureLayer(QSettings& settings);
 
-    // Matches MAKO's output rate to the display. It queues frames without pacing
-    // them, so too low a multiplier shows real and generated frames unevenly.
-    void configureStream(int streamFps, double displayHz);
+    // Applies the automatic multiplier, which matches the output to the display.
+    // MAKO does not pace its frames, so too low a multiplier shows them unevenly.
+    void configureStream(int streamFps, int displayHz);
 }

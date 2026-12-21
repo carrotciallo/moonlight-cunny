@@ -120,7 +120,12 @@ Flickable {
                 property bool followSystemWhite: true
                 property int whiteNits: 203
                 property int frameGenerator: 1
-                property int makoMultiplier: 0
+                property int frameMultiplier: 0
+                property int lsfgFlowScale: 50
+                property bool lsfgPerformanceMode: true
+                property int makoModel: 0
+                property int makoMode: 1
+                property int makoFlowScale: 80
             }
 
             Column {
@@ -208,21 +213,70 @@ Flickable {
                 Label { text: qsTr("帧生成") }
                 ComboBox {
                     width: parent.width
-                    model: [qsTr("关闭"), "lsfg-vk · 2×", "MAKO FG"]
+                    model: [qsTr("关闭"), "lsfg-vk", "MAKO"]
                     currentIndex: cunny.frameGenerator
                     onActivated: cunny.frameGenerator = currentIndex
                 }
                 Label {
-                    text: qsTr("MAKO 倍率")
+                    text: qsTr("帧生成倍率")
+                    visible: cunny.frameGenerator !== 0
+                }
+                ComboBox {
+                    width: parent.width
+                    visible: cunny.frameGenerator !== 0
+                    model: [qsTr("自动（匹配屏幕刷新率）"), "2×", "3×", "4×", "5×"]
+                    // Stored as the multiplier itself, with 0 for automatic
+                    currentIndex: cunny.frameMultiplier < 2 ? 0 : cunny.frameMultiplier - 1
+                    onActivated: cunny.frameMultiplier = currentIndex === 0 ? 0 : currentIndex + 1
+                }
+                Label {
+                    text: qsTr("MAKO 模型")
                     visible: cunny.frameGenerator === 2
                 }
                 ComboBox {
                     width: parent.width
                     visible: cunny.frameGenerator === 2
-                    model: [qsTr("自动（匹配屏幕刷新率）"), "2×", "3×", "4×", "5×"]
-                    // Stored as the multiplier itself, with 0 for automatic
-                    currentIndex: cunny.makoMultiplier < 2 ? 0 : cunny.makoMultiplier - 1
-                    onActivated: cunny.makoMultiplier = currentIndex === 0 ? 0 : currentIndex + 1
+                    model: ["MAKO FG", qsTr("LSFG 3.1（需 Lossless Scaling）")]
+                    currentIndex: cunny.makoModel
+                    onActivated: cunny.makoModel = currentIndex
+                }
+                Label {
+                    text: qsTr("MAKO FG 画质")
+                    visible: cunny.frameGenerator === 2 && cunny.makoModel === 0
+                }
+                ComboBox {
+                    width: parent.width
+                    visible: cunny.frameGenerator === 2 && cunny.makoModel === 0
+                    model: [qsTr("质量"), qsTr("均衡"), qsTr("性能"), qsTr("极限性能")]
+                    currentIndex: cunny.makoMode
+                    onActivated: cunny.makoMode = currentIndex
+                }
+                CheckBox {
+                    text: qsTr("LSFG 性能模型（更省显卡，画质略低）")
+                    visible: cunny.frameGenerator === 1 ||
+                             (cunny.frameGenerator === 2 && cunny.makoModel === 1)
+                    checked: cunny.lsfgPerformanceMode
+                    onClicked: cunny.lsfgPerformanceMode = checked
+                }
+                Label {
+                    text: qsTr("光流精度 %1%").arg(flowScaleSlider.value)
+                    visible: cunny.frameGenerator !== 0
+                }
+                Slider {
+                    id: flowScaleSlider
+                    width: parent.width
+                    visible: cunny.frameGenerator !== 0
+                    from: 25; to: 100; stepSize: 5
+                    // The engines apply this factor differently, so each keeps its own
+                    value: cunny.frameGenerator === 2 ? cunny.makoFlowScale : cunny.lsfgFlowScale
+                    onMoved: {
+                        if (cunny.frameGenerator === 2) {
+                            cunny.makoFlowScale = Math.round(value)
+                        }
+                        else {
+                            cunny.lsfgFlowScale = Math.round(value)
+                        }
+                    }
                 }
                 Label {
                     width: parent.width

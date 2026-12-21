@@ -675,9 +675,6 @@ bool Session::initialize(QQuickWindow* qtWindow)
     m_StreamConfig.fps = m_Preferences->fps;
     m_StreamConfig.bitrate = m_Preferences->bitrateKbps;
 
-    // Must precede decoder probing, which creates the Vulkan instance
-    FrameGen::configureStream(m_StreamConfig.fps, qtWindow->screen()->refreshRate());
-
 #ifndef STEAM_LINK
     // Opt-in to all encryption features if we detect that the platform
     // has AES cryptography acceleration instructions and more than 2 cores.
@@ -2264,6 +2261,9 @@ void Session::exec()
                                 "Disabling V-sync because refresh rate limit exceeded");
                     enableVsync = false;
                 }
+
+                // Must precede creation of the renderer's Vulkan instance
+                FrameGen::configureStream(m_StreamConfig.fps, displayHz);
 
                 // Choose a new decoder (hopefully the same one, but possibly
                 // not if a GPU was removed or something).

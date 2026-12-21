@@ -42,17 +42,19 @@ If the whole picture looks soft, check the output size first. The client log pri
 
 ## Add frame generation
 
-Choose an engine under **frame generation** in the client settings, then restart the client. Both are Vulkan layers that you install separately. CuNNy scales the image; the layer adds intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
+Choose an engine, multiplier and model options under **frame generation** in the client settings, then restart the client. Both engines are Vulkan layers that you install separately. CuNNy scales the image; the layer adds intermediate frames. Neither changes the host’s rendering resolution or simulation rate.
+
+The automatic multiplier divides the display’s refresh rate by the stream’s frame rate, up to 5×. Too low a multiplier for the display shows frames unevenly with either engine. A higher flow scale tracks motion in more detail and uses more GPU time.
 
 **[MAKO FG](https://github.com/eugeniosegala/MAKO)** does not need Lossless Scaling. Its layer source is public, but the model program ships as a binary and its weights carry a non-commercial license. Extract the MAKO Renderer Linux archive to `~/.local/opt/mako`, use its own installer, or point `MOONLIGHT_MAKO_DIR` at the extracted directory.
 
-- The automatic multiplier divides the display’s refresh rate by the stream’s frame rate, up to 5×. MAKO does not pace its output, so a multiplier that is too low for the display shows frames unevenly.
+- MAKO can also run the LSFG 3.1 model of an installed Lossless Scaling. It falls back to its own model if that fails to load.
 - Visual novels tolerate latency well. Streaming at 30 FPS leaves twice the GPU time per frame for CuNNy 8x32, and 5× yields 150 FPS on a 165 Hz display.
 - Fine lines on fast-moving sprites can tear, and characters that appear one by one can flicker briefly. Setting the game’s text speed to instant avoids the latter.
 
-**[lsfg-vk](https://github.com/PancakeTAS/lsfg-vk)** requires Lossless Scaling. A 60 FPS stream can target 120 FPS with a 2× profile. The default profile name is `moonlight-gal`; set `LSFGVK_PROFILE` to use another.
+**[lsfg-vk](https://github.com/PancakeTAS/lsfg-vk)** requires Lossless Scaling on its `lsfg-vk` Steam beta branch. The client passes its own settings, so lsfg-vk profiles are not used; only the `dll` path is read from `~/.config/lsfg-vk/conf.toml`.
 
-If the selected engine is not installed, the client logs a warning and streams without it. To override the settings for one launch, set `MOONLIGHT_FRAMEGEN` to `off`, `lsfg` or `mako`:
+If the selected engine is not installed, the client logs a warning and streams without it. To override the settings for one launch, set `MOONLIGHT_FRAMEGEN` to `off`, `lsfg` or `mako`. `MAKO_*` and `LSFGVK_*` variables also take precedence over the settings:
 
 ~~~sh
 MOONLIGHT_FRAMEGEN=mako MAKO_MULTIPLIER=4 ./cunny/moonlight-cunny
