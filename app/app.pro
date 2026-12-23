@@ -72,7 +72,7 @@ unix:if(!macx|disable-prebuilts) {
 
     !disable-ffmpeg {
         packagesExist(libavcodec) {
-            PKGCONFIG += libavcodec libavutil libswscale
+            PKGCONFIG += libavcodec libavformat libavutil libswscale
             CONFIG += ffmpeg
 
             !disable-libva {
@@ -350,9 +350,11 @@ libplacebo {
 
     DEFINES += HAVE_LIBPLACEBO_VULKAN
     SOURCES += \
+        streaming/video/ffmpeg-renderers/live444.cpp \
         streaming/video/ffmpeg-renderers/plvk.cpp \
         streaming/video/ffmpeg-renderers/plvk_c.c
     HEADERS += \
+        streaming/video/ffmpeg-renderers/live444.h \
         streaming/video/ffmpeg-renderers/plvk.h
 
     macx {

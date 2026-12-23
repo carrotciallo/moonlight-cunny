@@ -76,18 +76,18 @@ Moonlight’s own **Enable YUV 4:4:4** option requires support from both the hos
 
 ## Stream 4:4:4 without a 4:4:4 encoder
 
-The **dual AV1 4:4:4** option captures the host’s desktop a second time over SSH and splits the full chroma across two ordinary AV1 streams. Sunshine still carries audio, input and fallback video. It is limited to 1080p SDR, shows the whole desktop rather than one application and runs three encodes on the host at once.
+The **4:4:4 side channel** option captures the host’s desktop a second time and packs the full chroma into one double-height AV1 stream, sent over SSH. Capture, conversion, decoding and reconstruction all stay on the GPU, so its latency is close to that of the normal stream. Sunshine still carries audio, input and fallback video. It is limited to 1080p SDR and shows the whole desktop rather than one application. The host needs Linux with KMS and a VAAPI AV1 encoder; the client needs VAAPI AV1 decoding on the GPU that renders.
 
-1. Build the tools. The receiver needs the FFmpeg development files:
+1. On the host, build the capture tool and give it the two capabilities it needs. Repeat the last command after every rebuild. File capabilities do not work on file systems mounted with `nosuid`.
 
    ~~~sh
-   cc -O3 -std=c11 cunny/live444.c -o live444
-   cc -O3 -std=c11 cunny/receive444.c -o receive444 $(pkg-config --cflags --libs libavformat libavcodec libavutil)
+   mkdir -p ~/.local/lib/moonlight-cunny
+   cc -O2 -std=c11 cunny/capture444.c -o ~/.local/lib/moonlight-cunny/capture444 \
+       $(pkg-config --cflags --libs libdrm gbm egl glesv2 libavformat libavcodec libavutil)
+   sudo setcap cap_sys_admin,cap_sys_nice+ep ~/.local/lib/moonlight-cunny/capture444
    ~~~
 
-2. On the client, place `stream444.py`, `live444.sh`, `live444` and `receive444` in `~/.local/lib/moonlight-cunny`, or set `MOONLIGHT_LIVE444_DIR`.
-3. On the Linux host, place `capture444.sh`, `live444.sh` and `live444` in the same directory. The capture script needs passwordless `sudo` for `/usr/bin/ffmpeg`; adjust its `/dev/dri` device to your GPU.
-4. Set up key-based SSH access, enable the option and enter the computer’s name as Moonlight shows it, plus its SSH host or alias.
+2. Set up key-based SSH access from the client, enable the option and enter the computer’s name as Moonlight shows it, plus its SSH host or alias. To try it once without changing the settings, run `cunny/moonlight-cunny-444 SSH_HOST COMPUTER`.
 
 Other computers are unaffected. If the side channel fails or stops, the client shows Sunshine’s video.
 
@@ -96,13 +96,12 @@ Other computers are unaffected. If the side channel fails or stops, the client s
 [cunny/bench.py](cunny/bench.py) records JSON baselines and compares them. Run it on an otherwise idle machine:
 
 ~~~sh
-cunny/bench.py replay -o before.json                      # 4:4:4 receiver latency and fidelity
-cunny/bench.py render -o render.json                      # GPU time per model and sharpening setting
+cunny/bench.py render -o before.json                      # GPU time per model and sharpening setting
 cunny/bench.py session SSH_HOST COMPUTER -o session.json  # real streams, fullscreen
 cunny/bench.py compare before.json after.json
 ~~~
 
-`replay` keeps its encoded input in `~/.cache/moonlight-cunny/bench`; results are comparable only while that file is unchanged. `replay` and `session` need the deployed 4:4:4 tools. None of the modes measure input-to-photon latency or audio/video skew.
+`session` needs the launcher in `~/.local/lib/moonlight-cunny` and the capture tool on the host. Neither mode measures input-to-photon latency or audio/video skew.
 
 ## Desktop shortcut
 

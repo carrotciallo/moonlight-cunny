@@ -193,7 +193,7 @@ Flickable {
                     onClicked: cunny.tenBitSdr = checked
                 }
                 CheckBox {
-                    text: qsTr("双路 AV1 4:4:4（仅 1080p SDR）")
+                    text: qsTr("4:4:4 旁路（AV1，仅 1080p SDR）")
                     enabled: !StreamingPreferences.enableHdr
                     checked: cunny.sideChannel444
                     onClicked: cunny.sideChannel444 = checked
@@ -203,7 +203,7 @@ Flickable {
                     wrapMode: Text.WordWrap
                     opacity: 0.75
                     visible: cunny.sideChannel444
-                    text: qsTr("通过 SSH 抓取主机的整个桌面，需先在主机部署抓取脚本并配置免密登录。只对下面这台主机生效，下次串流起作用。")
+                    text: qsTr("通过 SSH 抓取主机的整个桌面，需先在主机部署抓取程序并配置免密登录。只对下面这台主机生效，下次串流起作用。")
                 }
                 TextField {
                     width: parent.width

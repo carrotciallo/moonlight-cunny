@@ -1,0 +1,8 @@
+#!/bin/bash
+# Stream one computer with the 4:4:4 side channel, whatever the saved settings say.
+if (($# < 2)); then
+    echo "Usage: moonlight-cunny-444 SSH_HOST COMPUTER [APP]" >&2
+    exit 2
+fi
+export MOONLIGHT_LIVE444_HOST=$1 MOONLIGHT_FORCE_10BIT=1
+exec "$(dirname "$(readlink -f "$0")")/moonlight-cunny" stream "$2" "${3:-Desktop}"

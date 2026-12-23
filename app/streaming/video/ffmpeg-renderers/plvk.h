@@ -152,10 +152,10 @@ private:
         pl_overlay stagingOverlay;
     } m_Overlays[Overlay::OverlayMax] = {};
 
+    // Replaces the stream's picture while the 4:4:4 side channel is running
+    Live444 m_Live444;
+
     // Device context used for hwaccel decoders
-#ifdef __linux__
-    Live444Source m_Live444;
-#endif
     AVBufferRef* m_HwDeviceCtx = nullptr;
 
     // Vulkan functions we call directly

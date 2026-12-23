@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Repeatable baselines for the 4:4:4 receiver, the shader chain and real sessions.
+"""Repeatable baselines for the shader chain and real sessions.
 
-  bench.py replay  -o a.json              paced encoded input -> mailbox latency, plus fidelity
   bench.py render  -o b.json              offline GPU cost of model and sharpening combinations
   bench.py session HOST COMPUTER -o c.json    real streams: 4:2:0/4:4:4 with LSFG off/on
   bench.py compare old.json new.json      print medians side by side
 
-replay and render need no host. session opens fullscreen streams, so run it on an
-otherwise idle client and host. Latency excludes host capture and encoding, network,
-GPU upload and display. A/V skew and input-to-photon latency are not measured.
+render needs no host. session opens fullscreen streams, so run it on an otherwise
+idle client and host. A/V skew and input-to-photon latency are not measured.
 """
 import argparse
 import datetime
@@ -22,150 +20,16 @@ import statistics
 import subprocess as sp
 import sys
 import tempfile
-import threading
 import time
 
 ROOT = Path(__file__).resolve().parent
 DEPLOYED = Path.home() / '.local/lib/moonlight-cunny'
-CACHE = Path.home() / '.cache/moonlight-cunny/bench'
 W, H, FPS = 1920, 1080, 60
 # Motion, saturated text-like edges and a 10-bit ramp, with full-resolution chroma.
 SCENE = (f'testsrc2=s={W}x{H}:r={FPS},format=gbrp10le,'
          f"geq=r='if(gt(Y,900),X*1023/W,r(X,Y))':g='if(gt(Y,900),X*1023/W,g(X,Y))':b='if(gt(Y,900),X*1023/W,b(X,Y))',"
          'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le')
 FF = ['ffmpeg', '-nostdin', '-hide_banner', '-v', 'error']
-SLOT = 1 << 63
-
-
-def sha256(path):
-    with open(path, 'rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
-
-
-def percentile(values, q):
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
-
-
-def fixture(frames, live444):
-    """Encode once and keep it: a new driver or encoder would change the input."""
-    CACHE.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(SCENE.encode()).hexdigest()[:8]
-    path = CACHE / f'replay-{key}-{frames}.nut'
-    if path.exists():
-        return path
-    print(f'Encoding fixture {path}', flush=True)
-    partial = path.with_suffix('.partial')
-    with partial.open('wb') as out:
-        source = sp.Popen([*FF, '-f', 'lavfi', '-i', SCENE, '-frames:v', str(frames), '-f', 'rawvideo', 'pipe:1'],
-                          stdout=sp.PIPE)
-        sender = sp.run(['bash', str(ROOT / 'live444.sh'), 'send', str(W), str(H), str(FPS)],
-                        stdin=source.stdout, stdout=out, env=dict(os.environ, LIVE444_BIN=str(live444)))
-        source.stdout.close()
-        if source.wait() or sender.returncode:
-            sys.exit('fixture encoding failed')
-    partial.rename(path)
-    return path
-
-
-def frame_chunks(path, frames):
-    """Split the NUT file so each chunk completes exactly one base/auxiliary pair."""
-    probe = json.loads(sp.check_output(['ffprobe', '-v', 'error', '-show_entries',
-                                        'packet=stream_index,pts,pos', '-of', 'json', str(path)]))
-    packets = sorted(probe['packets'], key=lambda p: int(p['pos']))
-    pairs = list(zip(packets[::2], packets[1::2]))
-    if len(packets) != 2 * frames or any(a['pts'] != b['pts'] or a['stream_index'] == b['stream_index']
-                                         for a, b in pairs):
-        sys.exit(f'unexpected packet layout in {path}')
-    data = path.read_bytes()
-    cuts = [0, *(int(a['pos']) for a, _ in pairs[1:]), len(data)]
-    return [data[a:b] for a, b in zip(cuts, cuts[1:])]
-
-
-def replay_once(command, chunks):
-    sent = []
-
-    def feed(pipe, start):
-        try:
-            for i, chunk in enumerate(chunks):
-                time.sleep(max(0.0, start + i / FPS - time.monotonic()))
-                sent.append(time.monotonic())
-                pipe.write(chunk)
-            pipe.close()
-        except BrokenPipeError:
-            pass  # The receiver's exit status reports the failure.
-
-    published = []
-    with tempfile.NamedTemporaryFile(dir=os.environ['XDG_RUNTIME_DIR']) as mailbox:
-        child = sp.Popen(command, stdin=sp.PIPE, bufsize=0, stderr=sp.PIPE,
-                         env=dict(os.environ, MOONLIGHT_LIVE444_FILE=mailbox.name))
-        feeder = threading.Thread(target=feed, args=(child.stdin, time.monotonic() + 0.5))
-        feeder.start()
-        last = 0
-        while len(published) < len(chunks):
-            raw = os.pread(mailbox.fileno(), 8, 0)
-            header = int.from_bytes(raw, 'little')
-            if header != last:
-                # Slots strictly alternate, so an unchanged slot means a missed publication.
-                if last and not (header ^ last) & SLOT:
-                    child.kill()
-                    sys.exit('poller missed a publication; rerun on an idle machine')
-                published.append(time.monotonic())
-                last = header
-            elif child.poll() is not None:
-                break
-            else:
-                time.sleep(0.0001)
-        feeder.join()
-        errors = child.communicate()[1].decode()
-    if child.returncode or len(published) != len(chunks):
-        sys.exit(f'receiver exit {child.returncode}, {len(published)}/{len(chunks)} frames\n{errors}')
-    return [1000 * (b - a) for a, b in zip(sent, published)]
-
-
-def fidelity(receiver, decoder, path, frames):
-    """Hash the reconstructed sequence and compare it with the uncompressed scene."""
-    child = sp.Popen([str(receiver), decoder], stdin=path.open('rb'), stdout=sp.PIPE, stderr=sp.DEVNULL,
-                     env={k: v for k, v in os.environ.items() if k != 'MOONLIGHT_LIVE444_FILE'})
-    psnr = sp.Popen(['ffmpeg', '-nostdin', '-hide_banner', '-v', 'info', '-f', 'rawvideo', '-pix_fmt', 'yuv444p10le',
-                     '-video_size', f'{W}x{H}', '-framerate', str(FPS), '-colorspace', 'bt709', '-color_range', 'tv',
-                     '-i', 'pipe:0', '-f', 'lavfi', '-i', SCENE,
-                     # Pair by frame number; differing time bases otherwise slip by one frame.
-                     '-lavfi', '[0:v]settb=1/1000,setpts=N[a];[1:v]settb=1/1000,setpts=N[b];[a][b]psnr=shortest=1',
-                     '-fps_mode', 'passthrough', '-frames:v', str(frames), '-f', 'null', '-'],
-                    stdin=sp.PIPE, stderr=sp.PIPE, text=False)
-    digest, size = hashlib.sha256(), 0
-    while block := child.stdout.read(6 * W * H):
-        digest.update(block)
-        size += len(block)
-        psnr.stdin.write(block)
-    report = psnr.communicate()[1].decode()
-    found = re.search(r'PSNR y:(\S+) u:(\S+) v:(\S+)', report)
-    if child.wait() or size != 6 * W * H * frames or not found:
-        sys.exit(f'fidelity pass failed: exit {child.returncode}, {size} bytes\n{report[-500:]}')
-    return {'sequence_sha256': digest.hexdigest(), **{f'psnr_{p}': float(v) for p, v in zip('yuv', found.groups())}}
-
-
-def replay(args):
-    receiver, live444 = args.bin_dir / 'receive444', args.bin_dir / 'live444'
-    path = fixture(args.frames, live444)
-    chunks = frame_chunks(path, args.frames)
-    # Hybrid CPUs and custom schedulers can move a whole run into a slower mode.
-    pin = ['taskset', '-c', args.cpus] if args.cpus else []
-    runs = []
-    for i in range(args.runs):
-        # The first half second covers decoder start-up and clock ramping.
-        ms = replay_once([*pin, str(receiver), args.decoder], chunks)[FPS // 2:]
-        runs.append({'median_ms': statistics.median(ms), 'p95_ms': percentile(ms, .95),
-                     'p99_ms': percentile(ms, .99), 'max_ms': max(ms),
-                     'late': sum(v > 1000 / FPS for v in ms)})
-        print(f'run {i+1}: ' + ', '.join(f'{k} {v:.2f}' for k, v in runs[-1].items()), flush=True)
-    medians = [run['median_ms'] for run in runs]
-    if max(medians) > 1.25 * min(medians):
-        print(f'UNSTABLE: run medians span {min(medians):.2f}..{max(medians):.2f} ms', flush=True)
-    return {'input': {'fixture_sha256': sha256(path), 'frames': args.frames, 'decoder': args.decoder, 'cpus': args.cpus},
-            'receiver_sha256': sha256(receiver),
-            'cases': {args.decoder: {'runs': runs, **fidelity(receiver, args.decoder, path, args.frames)}}}
 
 
 def shader_chain(model, sharpness):
@@ -241,8 +105,9 @@ class SessionFailed(Exception):
 
 def session_once(args, chroma, lsfg):
     env = dict(os.environ, MOONLIGHT_LSFG=str(lsfg), MOONLIGHT_FORCE_10BIT='1')
-    command = ([str(DEPLOYED / 'stream444.py'), args.host, args.computer, args.app] if chroma == '444' else
-               [str(DEPLOYED / 'moonlight-cunny'), 'stream', args.computer, args.app])
+    if chroma == '444':
+        env['MOONLIGHT_LIVE444_HOST'] = args.host
+    command = [str(DEPLOYED / 'moonlight-cunny'), 'stream', args.computer, args.app]
     with tempfile.TemporaryFile('w+') as output:
         child = sp.Popen(command, env=env, stdin=sp.DEVNULL, stdout=output, stderr=output)
 
@@ -333,12 +198,6 @@ def positive(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest='kind', required=True)
-    p = modes.add_parser('replay')
-    p.add_argument('--frames', type=positive, default=300)
-    p.add_argument('--decoder', choices=['vaapi', 'cpu'], default='vaapi')
-    p.add_argument('--bin-dir', type=Path, default=DEPLOYED, help='directory with receive444 and live444')
-    p.add_argument('--cpus', help='pin the receiver, for example 0-15')
-    p.set_defaults(run=replay, runs=5)
     p = modes.add_parser('render')
     p.add_argument('--frames', type=positive, default=120)
     p.add_argument('--gpu', default='0', help='FFmpeg Vulkan device index or name')

@@ -1,11 +1,13 @@
 #pragma once
 
 #include <QProcess>
-#include <QTemporaryFile>
 
-// Runs the receiver of the 4:4:4 side channel for one streaming session. The
-// renderer shows Sunshine's video until the side channel delivers frames, and
-// again if it stops.
+#include <thread>
+
+struct AVFrame;
+
+// Receives the packed 4:4:4 side channel for one streaming session. The layout
+// of its frames is described in cunny/capture444.c.
 class SideChannel444
 {
 public:
@@ -18,10 +20,13 @@ public:
     // Why a selected side channel cannot run, or empty if it can
     static QString unavailableReason(int width, int height, bool hdr);
 
-    // Must precede creation of the renderer
+    // The newest decoded frame, or null if none arrived recently. The caller
+    // frees it. The renderer then shows Sunshine's video.
+    static AVFrame* latestFrame();
+
     void start();
 
 private:
-    QTemporaryFile m_Frame;
-    QProcess m_Receiver;
+    QProcess m_Ssh;
+    std::thread m_Decoder;
 };

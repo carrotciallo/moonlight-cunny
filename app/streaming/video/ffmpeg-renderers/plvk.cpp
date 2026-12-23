@@ -187,6 +187,7 @@ PlVkRenderer::~PlVkRenderer()
         for (int i = 0; i < (int)SDL_arraysize(m_Textures); i++) {
             pl_tex_destroy(m_Vulkan->gpu, &m_Textures[i]);
         }
+        m_Live444.destroy(m_Vulkan->gpu);
     }
 
     if (m_Vulkan != nullptr) {
@@ -740,6 +741,10 @@ bool PlVkRenderer::prepareDecoderContext(AVCodecContext *context, AVDictionary *
 
 bool PlVkRenderer::mapAvFrameToPlacebo(const AVFrame *frame, pl_frame* mappedFrame)
 {
+    if (m_Live444.map(m_Log, m_Vulkan->gpu, frame, mappedFrame)) {
+        return true;
+    }
+
 #ifdef Q_OS_DARWIN
     if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
         if (!m_MetalTextureFactory->mapVideoToolboxToPlacebo(frame, mappedFrame)) {
@@ -1166,9 +1171,6 @@ static int saveDecoderFrame(const AVFrame *frame, const QString &dir)
 
 void PlVkRenderer::renderFrame(AVFrame *frame)
 {
-#ifdef __linux__
-    frame = m_Live444.latest(frame);
-#endif
     pl_frame mappedFrame, targetFrame;
 
     // If waitToRender() failed to get the next swapchain frame, skip
